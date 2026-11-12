@@ -61,6 +61,7 @@
   loop:
     - "{{ federation_app_secrets_dir }}"
     - "{{ federation_app_secrets_dir }}/goat-context"
+    - "{{ federation_app_secrets_dir }}/summary-keys.d"
 
 - name: federation | the operator files the phases sign and measure with
   ansible.builtin.copy:

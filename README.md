@@ -158,6 +158,11 @@ development; the steps need the core's environment.
   the overlay (`ops/federation/<environment>/carrier-keys/`) and puts them in
   place before every run: a missing file would drop that peering from the list.
 - One step runs at a time for the whole node.
+- `GET /api/summary` gives the status counts and one line per peering (name,
+  live / attention / setup, the state text) for another app such as Signpost.
+  It skips the login door and needs a service key: a `<id>.key` file holding
+  `id:key` in `summary-keys.d` under the app's secrets folder, read on every
+  request. With no key file it answers 401 to everyone.
 
 ## Federating identity (SPIRE, phase 13)
 

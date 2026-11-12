@@ -45,7 +45,10 @@ type fileConfig struct {
 	// The forwarder's name partners dial when we listen.
 	PublicName string `json:"public_name"`
 	State      string `json:"state"`
-	Us         string `json:"sovereign_id"`
+	// Service keys allowed to read /api/summary (Signpost's tile): *.key
+	// files of "id:key" lines. Empty or missing: the summary is off.
+	SummaryKeysDir string `json:"summary_keys_dir"`
+	Us             string `json:"sovereign_id"`
 }
 
 func main() {
@@ -115,7 +118,7 @@ func run(configPath, listen, stateDir string, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	handler, err := server.New(server.Config{SiteName: fc.Site.Name, Flag: fc.Site.Flag, RequiredGroups: fc.Auth.RequiredGroups, FrameAncestors: fc.FrameAncestors, FlashlightURL: fc.FlashlightURL, Us: fc.Us, PublicName: fc.PublicName}, st, rn, version, log)
+	handler, err := server.New(server.Config{SiteName: fc.Site.Name, Flag: fc.Site.Flag, RequiredGroups: fc.Auth.RequiredGroups, FrameAncestors: fc.FrameAncestors, FlashlightURL: fc.FlashlightURL, Us: fc.Us, PublicName: fc.PublicName, SummaryKeysDir: fc.SummaryKeysDir}, st, rn, version, log)
 	if err != nil {
 		return err
 	}

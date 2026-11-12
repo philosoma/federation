@@ -36,6 +36,7 @@ type Config struct {
 	FlashlightURL  string   // Flashlight's address, for "see their data" links; empty: no links
 	Us             string   // our sovereign id
 	PublicName     string   // the forwarder's name partners dial, e.g. fed.example.org
+	SummaryKeysDir string   // service keys allowed to read /api/summary; empty: the summary is off
 }
 
 type server struct {
@@ -91,6 +92,8 @@ func New(cfg Config, st *store.Store, run *runner.Runner, version string, log *s
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		fmt.Fprintln(w, "ok")
 	})
+	// Read by Signpost with a service key, not through the login door.
+	root.HandleFunc("GET /api/summary", s.handleSummary)
 	root.Handle("/", s.requireGroup(sameOrigin(app)))
 	return securityHeaders(root, cfg.FrameAncestors), nil
 }
@@ -465,6 +468,13 @@ func (s *server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	list := s.st.List()
 	d := pageData{Tab: "status", PublicName: s.cfg.PublicName, Site: s.cfg.SiteName, Flag: s.cfg.Flag, Viewer: viewer(r), Version: s.version,
 		Error: r.URL.Query().Get("error"), Peerings: list, Busy: s.run.Busy(), Now: time.Now()}
+	d.Status = s.buildStatus(list, d.Busy)
+	s.render(w, "page.html", d)
+}
+
+// buildStatus measures each link and counts them, for the status page and
+// the summary Signpost reads.
+func (s *server) buildStatus(list []store.Peering, busy string) *statusView {
 	snap := s.run.Status()
 	v := &statusView{Errors: snap.Errors}
 	if !snap.Checked.IsZero() {
@@ -480,7 +490,7 @@ func (s *server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		seen[l.Them] = true
 		row := s.linkRow(l, records)
 		if havePlan && !plan.Legacy {
-			row.Send = s.sendView(l.Them, row.Name, plan, d.Busy)
+			row.Send = s.sendView(l.Them, row.Name, plan, busy)
 			if row.FlashOurs != "" {
 				set := plan.Set
 				if set == "" {
@@ -526,8 +536,7 @@ func (s *server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		v.Setting++
 		v.Links = append(v.Links, linkRow{Them: p.Them, Name: p.Name, Chip: "", StateText: state, SetupLink: "/setup?n=" + p.Them})
 	}
-	d.Status = v
-	s.render(w, "page.html", d)
+	return v
 }
 
 func (s *server) linkRow(l runner.LinkStatus, records map[string]store.Peering) linkRow {

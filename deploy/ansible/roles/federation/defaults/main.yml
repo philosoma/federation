@@ -36,6 +36,9 @@ federation_secrets_dir: /etc/goat/federation
 # What the scripts use, mounted read-only into the container (uid 65532).
 federation_app_secrets_dir: /etc/goat/federation/app
 federation_uid: 65532
+# Service keys that may read /api/summary (Signpost's Federation tile). Other
+# roles drop "id:key" files named <id>.key here; it is read on every request.
+federation_summary_keys_dir: "{{ federation_app_secrets_dir }}/summary-keys.d"
 
 # Copied from the operator machine running this play. The CA key is stored on
 # the node, so phases run without anyone handing it over. Weigh that against your
