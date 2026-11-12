@@ -69,3 +69,11 @@ federation_core_address: "{{ mesh_ip_a | mandatory }}"
 federation_docker_socket: /var/run/docker.sock
 federation_docker_gid: "{{ federation_docker_socket_stat.stat.gid | default(0) }}"
 federation_router_container: "{{ site_id }}-zenoh-router"
+
+# SPIRE federation (phase 13). Turn this on, with spire_federation_enabled on your
+# SPIRE server, to publish the server's bundle endpoint on the core's mesh
+# address for the edge to forward to partners. The mesh must let the edge reach
+# it, and let the core reach the edge's per-peering outbound ports.
+federation_spire_bundle_forward: false
+federation_spire_bundle_port: 8443
+federation_spire_server: spire-server    # the SPIRE server's name on the docker network

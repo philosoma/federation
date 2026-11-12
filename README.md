@@ -158,12 +158,34 @@ development; the steps need the core's environment.
   place before every run: a missing file would drop that peering from the list.
 - One step runs at a time for the whole node.
 
+## Federating identity (SPIRE, phase 13)
+
+Off unless you tick it for a peering. With it on, the Reserve step writes
+`peering_spire_enabled: true`, the server's address and
+`peering_wg_extra_ports: [8443]` into the edge's half; phase 2 exports our
+bundle, phase 5 swaps bundles through the directory, and phase 13 makes our
+SPIRE server hold the partner's bundle and refresh it across the link. It
+recognises their identities and grants nothing.
+
+It needs, once per site:
+
+- `spire_federation_enabled: true` on your SPIRE server (leave
+  `spire_federates_with` and `spire_trust_sync_federated_edges` empty: phase 13
+  adds partners itself, and an edge trust file declared there would be owned by
+  trust-sync and lose the partner CA phase 10 placed).
+- `federation_spire_bundle_forward: true`, which relays the server's bundle
+  endpoint on the core's mesh address (goatcore publishes only its API).
+- Two mesh rules: the edge may reach the core on TCP 8443, and the core may
+  reach the edge on each peering's outbound port (18443 upward).
+
+The partner must do the same on their side.
+
 ## Known gaps
 
 - The goatbuilder path is new here: expect fixes after the first real peerings.
-- SPIRE federation (phase 13) is left off and reports NOT DONE, so acceptance
-  ends INCOMPLETE rather than PASS; so do the identity and refusal checks,
-  which need a probe launcher goatcore doesn't ship yet.
+- Acceptance ends INCOMPLETE rather than PASS: the identity and refusal checks
+  need a probe launcher goatcore doesn't ship yet, and the SPIRE rows need the
+  partner's SPIRE server reachable from ours.
 - The shared acceptance session (both halves combined, then "exchanging"
   published) is not driven from the page. Its commands are in goatcore's
   `federation-acceptance.md`, section 6.

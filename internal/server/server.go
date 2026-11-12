@@ -82,6 +82,7 @@ func New(cfg Config, st *store.Store, run *runner.Runner, version string, log *s
 	app.HandleFunc("POST /send", s.handleSend)
 	app.HandleFunc("POST /backout", s.handleBackout)
 	app.HandleFunc("POST /restart", s.handleRestart)
+	app.HandleFunc("POST /spire", s.handleSpire)
 	app.HandleFunc("GET /log", s.handleLog)
 	app.Handle("GET /static/", http.StripPrefix("/static/", cacheStatic(http.FileServerFS(static))))
 
@@ -735,6 +736,9 @@ func (s *server) handleCreate(w http.ResponseWriter, r *http.Request) {
 		back(w, r, "", err)
 		return
 	}
+	if r.PostFormValue("spire") == "on" {
+		_ = s.st.SetSpire(them, true)
+	}
 	s.log.Info("peering started", "them", them, "by", viewer(r))
 	back(w, r, them, nil)
 }
@@ -815,6 +819,25 @@ func (s *server) handleRestart(w http.ResponseWriter, r *http.Request) {
 	})
 	if err == nil {
 		s.log.Info("peering restarted with goatbuilder", "them", them, "by", viewer(r))
+	}
+	back(w, r, them, err)
+}
+
+// handleSpire turns SPIRE federation on or off for a peering.
+func (s *server) handleSpire(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "Bad form.", http.StatusBadRequest)
+		return
+	}
+	them := r.PostFormValue("n")
+	if s.run.Busy() != "" {
+		back(w, r, them, errors.New("wait for the running step to finish"))
+		return
+	}
+	on := r.PostFormValue("spire") == "on"
+	err := s.st.SetSpire(them, on)
+	if err == nil {
+		s.log.Info("spire federation changed", "them", them, "on", on, "by", viewer(r))
 	}
 	back(w, r, them, err)
 }

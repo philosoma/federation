@@ -49,6 +49,36 @@ services:
     labels:
       - "traefik.enable=false"
 
+{% if federation_spire_bundle_forward | bool %}
+  # SPIRE federation (phase 13): partners pull our trust bundle from our SPIRE
+  # server's bundle endpoint, forwarded through each tunnel by the edge. goatcore
+  # publishes only the server's API on loopback, so this relays the endpoint on
+  # the core's mesh address. It carries TLS it cannot read (https_spiffe: the
+  # far side authenticates the server by its own SVID).
+  federation-spire-bundle:
+    image: "{{ federation_image }}"
+    platform: "{{ federation_image_platform }}"
+    container_name: federation-spire-bundle
+    restart: unless-stopped
+    user: "65532:65532"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+    networks:
+      - "{{ federation_traefik_network }}"
+    ports:
+      - "{{ federation_core_address }}:{{ federation_spire_bundle_port }}:8443"
+    entrypoint: ["socat", "TCP-LISTEN:8443,fork,reuseaddr", "TCP:{{ federation_spire_server }}:{{ federation_spire_bundle_port }}"]
+    labels:
+      - "traefik.enable=false"
+{% endif %}
+
 networks:
   "{{ federation_traefik_network }}":
     external: true

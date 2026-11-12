@@ -53,5 +53,16 @@ else
 	check ok "They listen" "our edge dials them: no forwarder needed"
 fi
 
+if [ "${FED_SPIRE:-false}" = true ]; then
+	# Phase 13 needs our SPIRE server to serve its bundle endpoint where the edge
+	# can reach it, and their bundle on the directory.
+	if o=$(ssh_edge "timeout 5 bash -c 'exec 3<>/dev/tcp/$FED_CORE_HOST/8443' 2>&1 && echo ok") && [ "$o" = ok ]; then check ok "Our SPIRE bundle endpoint" "the edge reaches $FED_CORE_HOST:8443"
+	else check fail "Our SPIRE bundle endpoint" "the edge can't reach $FED_CORE_HOST:8443: SPIRE federation must be on at our server, its endpoint published on the mesh, and the mesh must let the edge reach it"; fi
+	if curl -fsS -m 15 "$FED_DIRECTORY_URL/v1/parties/$THEM/spiffe-bundle" >/dev/null 2>&1; then check ok "${FED_NAME:-$THEM}'s SPIRE bundle" "published on the directory"
+	else check warn "${FED_NAME:-$THEM}'s SPIRE bundle" "not on the directory: phase 13 needs it. Ask them to turn SPIRE federation on and run their exchange"; fi
+else
+	check ok "Identity (SPIRE)" "not federated for this peering: phase 13 reports NOT DONE"
+fi
+
 [ "$CHECK_FAILED" -eq 0 ] || die "$CHECK_FAILED check(s) failed. Fix them, then check again."
 summary "all $CHECK_N checks passed"

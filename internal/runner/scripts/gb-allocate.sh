@@ -32,6 +32,8 @@ python3 "$FED_SCRIPTS/fedcfg.py" gb-inventory --repo "$CFG" --them "$THEM" --edg
 	--core-name "$FED_CORE_NAME" --core-host "$FED_CORE_HOST" --core-user "$FED_CORE_USER" || die "Couldn't add the peering's groups to the inventory."
 python3 "$FED_SCRIPTS/fedcfg.py" gb-halves --repo "$CFG" --them "$THEM" --site "$FED_SITE" --core-name "$FED_CORE_NAME" --core-host "$FED_CORE_HOST" --waiver "$FED_FIPS_WAIVER" \
 	|| die "Couldn't write the peering's settings."
+python3 "$FED_SCRIPTS/fedcfg.py" gb-spire --repo "$CFG" --them "$THEM" --on "${FED_SPIRE:-false}" --server-host "$FED_CORE_NAME" --server-addr "$FED_CORE_HOST" \
+	|| die "Couldn't write the peering's SPIRE setting."
 push_config "Declare the $THEM peering (goatbuilder federate)"
 assemble
 
@@ -54,4 +56,5 @@ else
 	summary "we dial them · ${vals:-values committed}"
 fi
 [ -n "$vals" ] && show link "$vals"
+[ "${FED_SPIRE:-false}" = true ] && show identity "SPIRE trust domains are federated at phase 13"
 exit 0

@@ -345,7 +345,11 @@ func (r *Runner) peeringEnv(p *store.Peering, work string) []string {
 		"FED_STATE=" + r.root,
 		"FED_SCRIPTS=" + filepath.Join(r.root, "scripts"),
 	}
-	env = append(env, "FED_METHOD="+p.Method)
+	spire := "false"
+	if p.Spire {
+		spire = "true"
+	}
+	env = append(env, "FED_METHOD="+p.Method, "FED_SPIRE="+spire)
 	if run := p.Runs["g2"]; run != nil && run.Confirm != nil && run.Confirm["their_key"] != "" {
 		env = append(env, "FED_THEIR_KEY="+run.Confirm["their_key"])
 	}

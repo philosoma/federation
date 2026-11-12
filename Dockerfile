@@ -18,7 +18,7 @@ FROM docker:29-cli AS dockercli
 FROM debian:trixie-slim
 ARG TARGETARCH
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      bash ca-certificates curl git openssh-client openssl jq iputils-ping \
+      bash ca-certificates curl git openssh-client openssl jq iputils-ping socat \
       python3 python3-venv python3-pip tini \
     && rm -rf /var/lib/apt/lists/*
 # Ansible and the Python the peering plays and scripts use, in one venv.

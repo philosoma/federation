@@ -116,6 +116,13 @@
         </form></details>{{end}}
     </div>
   </div>
+  {{if not $.Legacy}}<details class="listen-change spire-change"><summary>Identity (SPIRE): {{if .Spire}}federated at phase 13{{else}}not federated{{end}} · Change</summary>
+    <form method="post" action="/spire" class="listen-form runform" data-confirm="Change SPIRE federation for {{.Name}}? The steps from Reserve on are cleared: run them again.">
+      <input type="hidden" name="n" value="{{.Them}}">
+      <p>Federating identity makes our SPIRE server hold {{.Name}}'s trust bundle and refresh it across the link (phase 13). Both sides must run SPIRE federation, and the edge opens port 8443 inside the tunnel. Changing this clears the steps from Reserve on.</p>
+      <label class="check"><input type="checkbox" name="spire"{{if .Spire}} checked{{end}}><span>Federate identity with {{.Name}}</span></label>
+      <button class="btn" type="submit"{{if $.Busy}} disabled{{end}}>Save</button>
+    </form></details>{{end}}
   <div class="peer-progress">
     <a class="btn primary new-btn" href="/setup?new">+ New peering</a>
     <span class="badge {{if eq $.Done $.Total}}ok{{else}}info{{end}}">{{if $.Legacy}}Earlier method{{else if eq $.Done $.Total}}Federated{{else}}Step {{$.StepNow}} of {{$.Total}}{{end}}</span>
@@ -291,6 +298,7 @@
     <label>Their code<input name="them" required pattern="[a-z0-9][a-z0-9\-]{1,15}" placeholder="can" autocomplete="off" spellcheck="false"><small>Usually the ISO alpha-3 country code, lower case (can, usa). Codes that aren\'t countries (uk1) show their code instead of a flag.</small></label>
     <label>Name<input name="name" placeholder="Canada" maxlength="80"></label>
     <label>Who listens?<select name="listen"><option value="us">We do (they dial {{if $.PublicName}}{{$.PublicName}}{{else}}our forwarder{{end}})</option><option value="them">They do (we dial them)</option></select><small>A partner with a public address listens. If they have none, we listen through our forwarder and they dial {{if $.PublicName}}{{$.PublicName}}{{else}}it{{end}}. Their side must say the opposite.</small></label>
+    <label class="check spire-check"><input type="checkbox" name="spire"><span>Also federate identity (SPIRE, phase 13)<small>Only if both sides run SPIRE federation. Our server then holds their trust bundle and refreshes it across the link. It recognises their identities; it grants nothing.</small></span></label>
     <div class="form-actions"><button class="btn primary" type="submit">Start</button></div>
   </form>
 </section>

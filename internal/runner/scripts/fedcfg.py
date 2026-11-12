@@ -187,6 +187,35 @@ def gb_halves(a):
         print(f"{them}_{half}: " + (f"added {', '.join(added)}" if added else "complete"))
 
 
+def set_line(text, key, value):
+    """Set `key: value` in a YAML file kept as text: replace its line, or append
+    one. value None removes the line."""
+    pat = re.compile(rf"^{re.escape(key)}:.*\n?", re.M)
+    if value is None:
+        return pat.sub("", text)
+    line = f"{key}: {value}\n"
+    if pat.search(text):
+        return pat.sub(lambda _: line, text, count=1)
+    return text.rstrip("\n") + "\n" + line
+
+
+def gb_spire(a):
+    """SPIRE federation (phase 13) on or off in the edge's hand half. On: the
+    role federates the two trust domains and forwards the bundle endpoints
+    through the tunnel, which needs the bundle port open inside it."""
+    path = os.path.join(a.repo, "ops/ansible/group_vars", f"{a.them}_edge", "vars.yml")
+    s = read(path)
+    on = a.on == "true"
+    s = set_line(s, "peering_spire_enabled", ("true   # phase 13 federates the SPIRE trust domains" if on
+                                               else "false   # our SPIRE federation is off for this peering (phase 13 reports NOT DONE)"))
+    s = set_line(s, "peering_spire_server_host", f"{a.server_host}   # the inventory name of the host running spire-server")
+    # A literal address: the edge's tunnel firewall and forward units need a number.
+    s = set_line(s, "peering_spire_server_addr", q(a.server_addr) if on else None)
+    s = set_line(s, "peering_wg_extra_ports", "[8443]   # the bundle endpoint, inside the tunnel" if on else None)
+    write(path, s)
+    print(f"{a.them}_edge: SPIRE federation {'on' if on else 'off'}")
+
+
 def endpoint(a):
     """The address the partner dials when we listen, from the rendered
     federation.toml. Prints nothing when we don't listen."""
@@ -213,6 +242,9 @@ def main():
     p = sub.add_parser("gb-halves")
     for k in ("repo", "them", "site", "core-name", "core-host", "waiver"):
         p.add_argument("--" + k, required=True)
+    p = sub.add_parser("gb-spire")
+    for k in ("repo", "them", "on", "server-host", "server-addr"):
+        p.add_argument("--" + k, required=True)
     p = sub.add_parser("endpoint")
     for k in ("repo", "them"):
         p.add_argument("--" + k, required=True)
@@ -223,7 +255,7 @@ def main():
     a = ap.parse_args()
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,15}", a.them):
         sys.exit("bad sovereign id")
-    {"gb-declare": gb_declare, "gb-reads": gb_reads, "gb-inventory": gb_inventory, "gb-halves": gb_halves,
+    {"gb-declare": gb_declare, "gb-reads": gb_reads, "gb-inventory": gb_inventory, "gb-halves": gb_halves, "gb-spire": gb_spire,
      "endpoint": endpoint}[a.cmd](a)
 
 

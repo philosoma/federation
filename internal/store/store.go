@@ -42,7 +42,10 @@ type Peering struct {
 	// Method is how the phases are driven: "goatbuilder" (goatbuilder federate,
 	// 0.5.1 and later) or "" for the earlier scripts (goat federate), which
 	// the peerings set up before it keep.
-	Method  string          `json:"method,omitempty"`
+	Method string `json:"method,omitempty"`
+	// Spire: also federate the SPIRE trust domains with this partner (phase 13).
+	// Both sides must run SPIRE federation for it to pass.
+	Spire   bool            `json:"spire,omitempty"`
 	Created time.Time       `json:"created"`
 	Runs    map[string]*Run `json:"runs,omitempty"`
 }
@@ -187,6 +190,21 @@ func (s *Store) SetListener(them string, weListen bool) error {
 }
 
 // Delete removes a peering's record.
+// SetSpire turns SPIRE federation (phase 13) on or off for a peering. It is
+// written into the edge's settings when the link is reserved and takes effect
+// from the exchange, so every step from Reserve on is cleared to run again.
+func (s *Store) SetSpire(them string, on bool) error {
+	return s.Update(them, func(p *Peering) error {
+		p.Spire = on
+		for id := range p.Runs {
+			if id != "ready" {
+				delete(p.Runs, id)
+			}
+		}
+		return nil
+	})
+}
+
 func (s *Store) Delete(them string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
