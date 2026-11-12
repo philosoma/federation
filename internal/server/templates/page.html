@@ -139,6 +139,7 @@
     <div class="step-main">
     <details class="step-box"{{if or .Current (eq .Status "running") (eq .Status "failed") (eq .Status "waiting")}} open{{end}}>
       <summary>
+        <span class="phase-no">{{.Num}}</span>
         <span class="step-title">{{.Title}}</span>
         {{with .Tag}}<span class="tag">{{.}}</span>{{end}}
         <span class="step-sum">{{if .Done}}{{.Summary}}{{else if .Locked}}{{.Why}}{{end}}</span>
@@ -150,7 +151,7 @@
         {{if eq .Status "running"}}
         <div class="progress" data-progress{{with .Progress}} data-pct="{{.Pct}}"{{end}}>
           <div class="pbar"><span class="pfill"></span></div>
-          <div class="plabel" data-plabel>{{with .Progress}}{{if .M}}Step {{.N}} of {{.M}}: {{.Label}}{{else}}Starting{{end}} · {{.Elapsed}}{{else}}Starting{{end}}</div>
+          <div class="plabel" data-plabel>{{with .Progress}}{{if .M}}{{.Label}}{{else}}Starting{{end}} · {{.Elapsed}}{{else}}Starting{{end}}</div>
         </div>
         {{end}}
         {{if .Note}}<div class="note{{if eq .Status "failed"}} note-err{{end}}">{{.Note}}</div>{{end}}
@@ -212,7 +213,7 @@
             <button class="btn {{if and .CanRun (not .Done) (not .ShowAfter)}}primary{{end}}" type="submit"{{if not .CanRun}} disabled title="{{.Why}}"{{end}}>{{if eq .Status "running"}}Running…{{else if eq .Status "failed"}}Try again{{else if .Status}}Run again{{else}}{{.Verb}}{{end}}</button>
           </form>
           {{end}}
-          <span class="worked">Done when: {{.WorkedWhen}}{{if .Finished.IsZero}}{{else}} · last run {{ago $.Now .Finished}}{{if .By}} by {{.By}}{{end}}{{end}} · goatbuilder: {{.Num}}</span>
+          <span class="worked">Done when: {{.WorkedWhen}}{{if .Finished.IsZero}}{{else}} · last run {{ago $.Now .Finished}}{{if .By}} by {{.By}}{{end}}{{end}}</span>
         </div>
         {{if .Status}}
         <details class="log"{{if .OpenLog}} open{{end}}>

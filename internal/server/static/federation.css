@@ -544,3 +544,5 @@ table.acc td:last-child { color: var(--fog-2); overflow-wrap: anywhere; }
 .done-card { border-left: 4px solid var(--green-mid); }
 @media (max-width: 560px) { .step { grid-template-columns: 26px minmax(0, 1fr); gap: 8px; } .step-dot { width: 24px; height: 24px; font-size: .8em; } .checks li { grid-template-columns: 1.4em 1fr; } .c-detail { grid-column: 2; } }
 .before { padding: 14px 18px; margin: 0 0 1.2em; } .before h2 { margin: 0 0 .5em; font-size: 1.05em; } .before li { margin: .25em 0; }
+.phase-no { font-size: 11px; font-weight: 700; letter-spacing: .03em; padding: 2px 8px; border-radius: 4px; background: var(--ink-1); border: 1px solid var(--line-2); color: var(--fog-1); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.step.is-current .phase-no { border-color: var(--green-mid); color: var(--fog-0); }

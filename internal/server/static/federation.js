@@ -22,7 +22,7 @@
     if (fill) fill.style.width = Math.max(3, pct) + "%";
     if (p) {
       var label = box.querySelector("[data-plabel]");
-      if (label) label.textContent = (p.m ? "Step " + p.n + " of " + p.m + ": " + p.label : "Starting") + " · " + p.elapsed;
+      if (label) label.textContent = (p.m ? p.label : "Starting") + " · " + p.elapsed;
     }
   }
   document.querySelectorAll(".step.s-running").forEach(function (row) { setProgress(row, null); });

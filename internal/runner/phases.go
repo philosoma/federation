@@ -21,7 +21,7 @@ type Field struct {
 // federate does the work, and a person confirms at phases 5, 6 and 10.
 type Phase struct {
 	ID         string
-	Num        string // the goatbuilder phases this step covers, for logs and errors
+	Num        string // the goatbuilder phases this step covers, shown on the step
 	Title      string
 	Does       string // one or two sentences for people
 	Needs      string // what the operator needs to hand before running it
@@ -37,19 +37,19 @@ type Phase struct {
 // Phases is the Setup page, top to bottom.
 var Phases = []Phase{
 	{
-		ID: "ready", Num: "before", Title: "Check we're ready",
+		ID: "ready", Num: "Before phase 1", Title: "Check we're ready",
 		Does:       "Checks everything the run depends on: the config, the edge and core hosts, the directory, our keys and what we offer. Changes nothing.",
 		WorkedWhen: "every check passes",
 		Script:     "gb-ready.sh",
 	},
 	{
-		ID: "g1", Num: "allocate", Title: "Reserve the link",
+		ID: "g1", Num: "Allocate", Title: "Reserve the link",
 		Does:       "Declares the peering, lets goatbuilder choose its interface, ports and addresses beside the other peerings, and commits them to the config.",
 		WorkedWhen: "the link's values are committed",
 		Script:     "gb-allocate.sh",
 	},
 	{
-		ID: "g2", Num: "1–5", Title: "Exchange packages and read the keys",
+		ID: "g2", Num: "Phases 1–5", Title: "Exchange packages and read the keys",
 		Does:       "Measures and signs our package, publishes it to the directory and fetches theirs. Then, on a call, each side reads its codes aloud and the other checks them.",
 		Needs:      "They must have run their side first. Have them on a call for the read-back.",
 		WorkedWhen: "every code is read back correctly, both ways",
@@ -63,7 +63,7 @@ var Phases = []Phase{
 		},
 	},
 	{
-		ID: "g3", Num: "6", Title: "Agree",
+		ID: "g3", Num: "Phase 6", Title: "Agree",
 		Does:       "Composes the one agreement from both packages and checks it against the keys you confirmed. Then read its digest to each other.",
 		Needs:      "Stay on the call: the digest is read aloud too.",
 		WorkedWhen: "one digest, the same on both sides",
@@ -75,7 +75,7 @@ var Phases = []Phase{
 		},
 	},
 	{
-		ID: "g4", Num: "7–9 and the plan", Title: "Review the plan",
+		ID: "g4", Num: "Phases 7–9", Title: "Review the plan",
 		Does:       "Mints the certificates and renders every file from the agreement, then writes the plan and what our core will admit. Changes no host.",
 		WorkedWhen: "no conflicts, and exactly two new names on our core",
 		Script:     "gb-plan.sh",
@@ -86,7 +86,7 @@ var Phases = []Phase{
 		},
 	},
 	{
-		ID: "g5", Num: "10–13", Title: "Deploy",
+		ID: "g5", Num: "Phases 10–13", Title: "Deploy",
 		Does:       "Carries out the approved plan: admits the edge on our core, opens the tunnel, starts the edge router and the republisher.",
 		Needs:      "Their side should deploy around the same time: the tunnel needs both ends.",
 		WorkedWhen: "the edge reaches our core and the republisher is linked",
@@ -95,7 +95,7 @@ var Phases = []Phase{
 		Tag:        "Restarts the core",
 	},
 	{
-		ID: "g6", Num: "14", Title: "Prove it",
+		ID: "g6", Num: "Phase 14", Title: "Prove it",
 		Does:       "Runs acceptance from our side: delivery, refusals, identity and that no other partner's data leaks. A check counts only when it passes.",
 		Needs:      "Their side deployed, and their acceptance running too.",
 		WorkedWhen: "PASS on our side, and theirs passes too",
