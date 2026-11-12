@@ -1,0 +1,65 @@
+diff --git a/crates/goatbuilder/src/federate/admit_role.rs b/crates/goatbuilder/src/federate/admit_role.rs
+index 37d21e2..bab2e97 100644
+--- a/crates/goatbuilder/src/federate/admit_role.rs
++++ b/crates/goatbuilder/src/federate/admit_role.rs
+@@ -78,8 +78,19 @@ fn role_vars(repo: &Path) -> BTreeSet<String> {
+ }
+ 
+ /// The deploy play of the fleet pin whose `var` the group sets, as
+-/// `goatbuilder deploy` finds it (push::find_play).
++/// `goatbuilder deploy` finds it (push::find_play). A group that configures
++/// more than the router (an all-in-one core sets every component's image)
++/// names several plays; the router's is then the one whose pin `var` is a
++/// goat-zenoh role variable.
+ fn play_for(repo: &Path, keys: &BTreeSet<String>) -> Option<String> {
++    play_among(repo, keys, None).or_else(|| play_among(repo, keys, Some(&role_vars(repo))))
++}
++
++fn play_among(
++    repo: &Path,
++    keys: &BTreeSet<String>,
++    only: Option<&BTreeSet<String>>,
++) -> Option<String> {
+     let text = std::fs::read_to_string(repo.join("ops/pins/fleet-pins.yaml")).ok()?;
+     let pins: serde_yaml::Value = serde_yaml::from_str(&text).ok()?;
+     let ansible = repo.join("ops/ansible");
+@@ -88,7 +99,7 @@ fn play_for(repo: &Path, keys: &BTreeSet<String>) -> Option<String> {
+     let mut found: Vec<PathBuf> = Vec::new();
+     for (name, comp) in pins.get("components")?.as_mapping()? {
+         let var = s(comp.get("var"));
+-        if var.is_empty() || !keys.contains(&var) {
++        if var.is_empty() || !keys.contains(&var) || only.is_some_and(|o| !o.contains(&var)) {
+             continue;
+         }
+         let name = name.as_str().unwrap_or_default();
+@@ -446,6 +457,30 @@ mod tests {
+         "zenoh_router_image: \"ghcr.io/example-org/zenoh@sha256:00\"\nsite_id: zagros\n",
+     );
+ 
++    #[test]
++    fn an_all_in_one_group_resolves_to_the_routers_play() {
++        // One group sets every component's image, so several pins name a
++        // deploy play that exists; the router's pin var is the role's own.
++        let r = checkout(&[
++            INV,
++            (
++                "ops/ansible/group_vars/core_router/zenoh.yml",
++                "zenoh_router_image: \"ghcr.io/example-org/zenoh@sha256:00\"\nportal_image: \"p\"\nother_image: \"o\"\nsite_id: zagros\n",
++            ),
++            ("ops/ansible/portal-deploy.yml", "- hosts: \"{{ target | mandatory }}\"\n"),
++            ("ops/ansible/other-deploy.yml", "- hosts: \"{{ target | mandatory }}\"\n"),
++            (
++                "ops/pins/fleet-pins.yaml",
++                "components:\n  zenoh-router:\n    var: zenoh_router_image\n    ledger_component: zagros-zenoh\n    deploy_playbook: zenoh-deploy.yml\n  portal:\n    var: portal_image\n  other:\n    var: other_image\n",
++            ),
++        ]);
++        let keys: BTreeSet<String> = ["zenoh_router_image", "portal_image", "other_image", "site_id"]
++            .iter()
++            .map(|s| s.to_string())
++            .collect();
++        assert_eq!(play_for(r.path(), &keys).as_deref(), Some("zenoh-deploy.yml"));
++    }
++
+     #[test]
+     fn the_role_core_comes_from_the_group_whose_vars_configure_the_role() {
+         let r = checkout(&[

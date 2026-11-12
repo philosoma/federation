@@ -10,6 +10,8 @@ step "What $THEM may read on our core: its own prefix and the acceptance keys"
 python3 "$FED_SCRIPTS/fedcfg.py" gb-reads --repo "$CFG" --them "$THEM" --us "$US" --site "$FED_SITE" || die "Couldn't write $THEM's reads to the config."
 push_config "What $THEM reads on our core: its own prefix (Federation)"
 assemble
+# Deploy refuses a plan whose host-allocation check was skipped (GB-188).
+python3 "$FED_SCRIPTS/fedcfg.py" gb-links --repo "$CFG" --them "$THEM" --gb "$FED_STATE/gb" || die "Couldn't write the other peerings' link subnets for goatbuilder."
 step "goatbuilder federate $THEM: phases 6 to 9"
 gb_run "$THEM" --yes --partner-key "$FED_THEIR_KEY" --partner-ca-fingerprint "$FED_THEIR_CA" --agreement-digest "$FED_DIGEST" \
 	|| gb_die "Phases 6 to 9 stopped. The log names the phase and what to fix."

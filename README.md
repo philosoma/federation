@@ -119,8 +119,9 @@ go test ./...
 docker build --build-arg VERSION=$(git rev-parse --short HEAD) -t federation:dev .
 ```
 
-The image downloads the released goatbuilder and checks it against the pinned
-digest (arm64 and amd64). Push it to your registry and pin its digest in
+The image builds goatbuilder from goatcore's release tag (the commit is pinned)
+with the patches in `third_party/goatcore/patches`: fixes found while federating
+that are not in a release yet. Push it to your registry and pin its digest in
 `federation_image`. Copy `deploy/ansible/federation.yml` and
 `deploy/ansible/roles/federation` into your overlay's `ops/ansible`, then from
 an assembled tree:
@@ -197,6 +198,13 @@ The partner must do the same on their side.
 - goatbuilder 0.5.1 renders a they-listen peering's `federation.toml` without
   `endpoint`, which its own phase 3 refuses. The app hands phase 3 a copy with a
   placeholder until that is fixed upstream.
+- goatbuilder 0.5.1 can't find the core router's deploy play when one group
+  configures every component (an all-in-one core), and refuses the admission
+  (GB-236). The image carries a patch until that is fixed upstream.
+- goatbuilder won't deploy while it can't compare link subnets with every other
+  peering on the edge (GB-188), and reads each from an `agreement.json` in that
+  peering's work directory. For a peering with none, the app writes a
+  placeholder holding only the link subnet from the config.
 - Written against one site's overlay layout.
 
 ## Licence

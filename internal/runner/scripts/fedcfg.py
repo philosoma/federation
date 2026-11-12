@@ -4,6 +4,7 @@ federate writes everything else (allocate renders the peering's files, its
 admission writes the partner's name and CN on the core).
 
   gb-declare  the peering's entry in ops/goatbuilder/goatbuilder.yaml
+  gb-links    link-subnet placeholders for peerings goatbuilder has no agreement for
   gb-reads    what the partner may read on our core (its own prefix)
 
 Line edits, not a YAML round trip: the files carry comments people rely on.
@@ -228,6 +229,51 @@ def endpoint(a):
         return
 
 
+def gb_links(a):
+    """goatbuilder's host-allocation check compares link subnets across the
+    peerings on our edge, and reads each from an agreement.json in that
+    peering's work directory. One that predates goatbuilder, or hasn't agreed
+    yet, has none, the check is SKIP, and deploy refuses the plan (GB-188). Write
+    a placeholder holding only the link subnet the config gives that peering.
+    A composed agreement is never touched."""
+    import json
+    gb = read(os.path.join(a.repo, "ops/goatbuilder/goatbuilder.yaml"))
+    subnets = {}
+    for m in re.finditer(r"^- with: (\S+)\s*$(.*?)(?=^- with: |\Z)", gb, re.M | re.S):
+        s = re.search(r"link_subnet:\s*([0-9a-fA-F.:/]+)", m.group(2))
+        subnets[m.group(1)] = s.group(1) if s else None
+    vals = os.path.join(a.repo, "ops/goatbuilder/peering-values.yaml")
+    if os.path.exists(vals):
+        for m in re.finditer(r"^  [^\s/]+/(\S+):\s*$(.*?)(?=^  \S|\Z)", read(vals), re.M | re.S):
+            s = re.search(r"^\s+link_subnet:\s*([0-9a-fA-F.:/]+)", m.group(2), re.M)
+            if s and not subnets.get(m.group(1)):
+                subnets[m.group(1)] = s.group(1)
+    for with_, subnet in sorted(subnets.items()):
+        if with_ == a.them or not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,15}", with_):
+            continue
+        d = os.path.join(a.gb, with_)
+        f = os.path.join(d, "agreement.json")
+        try:
+            have = json.load(open(f))
+        except (OSError, ValueError):
+            have = None
+        if have and (have.get("transport") or {}).get("link_subnet") and not have.get("placeholder"):
+            continue
+        if not subnet:
+            print(f"{with_}: no link subnet in the config; host-allocation stays unverified")
+            continue
+        if have and not have.get("placeholder"):
+            os.replace(f, f + ".no-transport")   # an agreement that federates nothing
+        os.makedirs(d, mode=0o700, exist_ok=True)
+        with open(f, "w") as out:
+            json.dump({"spec": "federation-agreement/v1", "placeholder": True,
+                       "note": "Written by Federation: only the link subnet this peering holds on our edge, so "
+                               "goatbuilder's host-allocation check can compare it. Not a composed agreement.",
+                       "transport": {"kind": "wireguard", "link_subnet": subnet}}, out)
+        os.chmod(f, 0o600)
+        print(f"{with_}: link subnet {subnet}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -248,6 +294,9 @@ def main():
     p = sub.add_parser("endpoint")
     for k in ("repo", "them"):
         p.add_argument("--" + k, required=True)
+    p = sub.add_parser("gb-links")
+    for k in ("repo", "them", "gb"):
+        p.add_argument("--" + k, required=True)
     p = sub.add_parser("gb-reads")
     for k in ("repo", "them", "us", "site"):
         p.add_argument("--" + k, required=True)
@@ -256,7 +305,7 @@ def main():
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,15}", a.them):
         sys.exit("bad sovereign id")
     {"gb-declare": gb_declare, "gb-reads": gb_reads, "gb-inventory": gb_inventory, "gb-halves": gb_halves, "gb-spire": gb_spire,
-     "endpoint": endpoint}[a.cmd](a)
+     "gb-links": gb_links, "endpoint": endpoint}[a.cmd](a)
 
 
 if __name__ == "__main__":

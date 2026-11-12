@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # Federation runs goatbuilder federate from the core host, so the image carries
-# what an operator's machine would: goatbuilder (the released binary), Ansible
+# what an operator's machine would: goatbuilder (built from the release tag,
+# plus our patches), Ansible
 # with its collections, the AWS SSM plugin, git, ssh and the docker client.
 #
 #   docker build --build-arg VERSION=$(git rev-parse --short HEAD) -t federation:dev .
@@ -12,6 +13,16 @@ COPY go.mod ./
 COPY cmd ./cmd
 COPY internal ./internal
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$VERSION" -o /out/federation ./cmd/federation
+
+FROM rust:1-trixie AS goatbuilder
+ARG GOATCORE_TAG=goatbuilder/v0.5.1
+ARG GOATCORE_COMMIT=89e7cc1a7c21fbf61f9712c182e70239bfbdb8d6
+COPY third_party/goatcore/patches /patches
+RUN git clone -q --depth 1 --branch "$GOATCORE_TAG" https://github.com/USAREUR-AF/goatcore.git /gc \
+    && cd /gc && [ "$(git rev-parse HEAD)" = "$GOATCORE_COMMIT" ] \
+    && git apply --verbose /patches/*.patch \
+    && cd crates && cargo build --release --locked -p goatbuilder \
+    && install -D target/release/goatbuilder /out/goatbuilder
 
 FROM docker:29-cli AS dockercli
 
@@ -34,18 +45,12 @@ RUN arch=$([ "$TARGETARCH" = arm64 ] && echo arm64 || echo 64bit) \
 COPY --from=dockercli /usr/local/bin/docker /usr/local/bin/docker
 # Preflight requires compose (the edge role deploys with `docker compose`).
 COPY --from=dockercli /usr/local/libexec/docker/cli-plugins/docker-compose /usr/libexec/docker/cli-plugins/docker-compose
-# goatbuilder federate does the federation. The digests are from the release's
-# SHA256SUMS, whose keyless cosign signature by goatcore's release workflow was
-# verified when they were pinned here.
-ARG GOATBUILDER_VERSION=0.5.1
-ARG GOATBUILDER_SHA256_ARM64=9c53d576dc0ce5eb5eb30a01fc28d3f607c35c975553d3187e9f3bd8d2b36d48
-ARG GOATBUILDER_SHA256_AMD64=cce77bed0e0237cb3d7e07f8ce3fc66297c2aa0d32cee0e8168bcbeb23ccdbd2
-RUN case "$TARGETARCH" in arm64) sum=$GOATBUILDER_SHA256_ARM64 ;; amd64) sum=$GOATBUILDER_SHA256_AMD64 ;; *) echo "no goatbuilder digest pinned for $TARGETARCH" >&2; exit 1 ;; esac \
-    && curl -fsSL -o /usr/local/bin/goatbuilder \
-         "https://github.com/USAREUR-AF/goatcore/releases/download/goatbuilder/v${GOATBUILDER_VERSION}/goatbuilder-linux-${TARGETARCH}" \
-    && echo "$sum  /usr/local/bin/goatbuilder" | sha256sum -c - \
-    && chmod 0755 /usr/local/bin/goatbuilder \
-    && goatbuilder --version
+# goatbuilder federate does the federation. Built from goatcore's release tag
+# (the commit is pinned) with the patches in third_party/goatcore/patches:
+# fixes found federating that are not in a release yet. Go back to the
+# released binary when they are.
+COPY --from=goatbuilder /out/goatbuilder /usr/local/bin/goatbuilder
+RUN goatbuilder --version
 COPY --from=app /out/federation /app/federation
 
 ENV PATH=/opt/ansible/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \

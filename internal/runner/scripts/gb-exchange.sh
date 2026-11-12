@@ -8,6 +8,17 @@ sync_repos
 assemble
 step "goatbuilder federate $THEM: phases 1 to 5"
 rc=0; gb_run "$THEM" --yes --confirm || rc=$?
+# goatbuilder keeps the partner package it first took and only warns when the
+# directory serves a different one. Take the new one: their key and CA are
+# checked again below, and the agreement is composed again at the next step.
+if echo "$GB_OUT" | grep -q "theirs.canonical.json differs from the package"; then
+	echo "${FED_NAME:-$THEM} published a new package: taking it. The agreement is composed again at the next step."
+	ts=$(date -u +%Y%m%dT%H%M%S)
+	mv "$GBW/theirs.canonical.json" "$GBW/theirs.canonical.json.replaced-$ts"
+	[ -f "$GBW/agreement.json" ] && mv "$GBW/agreement.json" "$GBW/agreement.json.replaced-$ts"
+	rc=0; gb_run "$THEM" --yes --confirm || rc=$?
+	echo "::note ${FED_NAME:-$THEM} published a new package since the last exchange. Check their key again, then run Agree again: the digest has changed."
+fi
 # Phase 2 may have made this peering's carrier keys: keep them in the config.
 save_carrier_keys
 git -C "$CFG" add -A && git -C "$CFG" diff --cached --quiet || push_config "Carrier public keys for the $THEM peering"
