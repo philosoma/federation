@@ -166,7 +166,7 @@
           </section>
           <section class="side theirs">
             <h4>Check as {{.Partner}} reads theirs</h4>
-            {{if .Theirs}}<dl class="outputs">{{range .Theirs}}<div><dt>{{label .Key}}</dt><dd><code>{{.Value}}</code></dd></div>{{end}}</dl><p class="side-empty">Their verifying key is never shown from the directory: type it below as they read it.</p>{{else}}<p class="side-empty">Not on the directory yet.</p>{{end}}
+            {{if .Theirs}}<dl class="outputs">{{range .Theirs}}<div><dt>{{label .Key}}</dt><dd><code>{{.Value}}</code></dd></div>{{end}}</dl><p class="side-empty">Shown as the directory has them. They only count once {{.Partner}} reads the same codes to you on the call.</p>{{else}}<p class="side-empty">Not on the directory yet.</p>{{end}}
           </section>
         </div>
         {{end}}

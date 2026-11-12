@@ -248,9 +248,8 @@ check() {
 	printf '::show check_%02d=%s|%s|%s\n' "$CHECK_N" "$1" "$2" "$3"
 	printf '  [%s] %s: %s\n' "$1" "$2" "$3"
 }
-# groups: a code in groups of four with the group count first, as the guide
-# has it read aloud ("11 groups: xlBt YGcA …").
-groups() { local g; g=$(groups4 "$1"); echo "$(echo "$g" | wc -w) groups: $g"; }
+# groups: a code in groups of four, for reading aloud.
+groups() { groups4 "$1"; }
 # A failed step keeps what goatbuilder says about the code it stopped on, so
 # the page can show the meaning and the fix beside the error.
 rm -f "$W/${FED_PHASE:-step}.explain"

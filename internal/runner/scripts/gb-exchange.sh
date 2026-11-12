@@ -12,7 +12,7 @@ rc=0; gb_run "$THEM" --yes --confirm || rc=$?
 save_carrier_keys
 git -C "$CFG" add -A && git -C "$CFG" diff --cached --quiet || push_config "Carrier public keys for the $THEM peering"
 # goatbuilder prints our two codes already grouped for the read-back.
-pick() { echo "$GB_OUT" | sed -n "s/.*$1//p" | head -1 | sed 's/[[:space:]]*$//'; }
+pick() { echo "$GB_OUT" | sed -n "s/.*$1//p" | head -1 | sed -E 's/^[0-9]+ groups: //; s/[[:space:]]*$//'; }
 our_key=$(pick 'our verifying key, to read aloud: ')
 our_ca=$(pick 'our CA fingerprint, to read aloud: ')
 [ -n "$our_key" ] && show our_key "$our_key"
@@ -25,6 +25,9 @@ if echo "$GB_OUT" | grep -q "GB-192"; then
 	# that federates nothing: say so now, while they're on the call.
 	lacks=$(python3 "$FED_SCRIPTS/offers.py" package "$GBW/theirs.canonical.json" "${FED_NAME:-$THEM}" | tr '\n' ' ') || lacks=
 	[ -n "$lacks" ] && echo "::note Their package is incomplete. $lacks Ask them to declare [transport] and [data] in their federation.toml and run their exchange again, then run this again."
+	# Their key as the directory has it, to compare while they read it out.
+	their_key=$(pick 'their verifying key[^:]*: ')
+	[ -n "$their_key" ] && show their_key "$their_key"
 	show their_ca "$(groups "${their_ca#sha256:}")"
 	show raw_their_ca "$their_ca"
 	if echo "$GB_OUT" | grep -qE '^ +FAIL '; then echo "::note The compatibility report has a FAIL row: read it in the log before you confirm anything."; fi

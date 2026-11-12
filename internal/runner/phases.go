@@ -55,7 +55,7 @@ var Phases = []Phase{
 		WorkedWhen: "every code is read back correctly, both ways",
 		Script:     "gb-exchange.sh",
 		Tag:        "With them",
-		AfterIntro: "On the call: read our two codes to them, group count first. Then they read theirs: compare their CA fingerprint with the one shown, and type their verifying key as they read it. If anything differs, stop: don't record.",
+		AfterIntro: "On the call: read our two codes to them. Then they read theirs: compare both with the ones shown, and type their verifying key as they read it. If anything differs, stop: don't record.",
 		After: []Field{
 			{Key: "their_key", Label: "Their verifying key, as they read it", Kind: "text", Hint: "44 characters, ending in ="},
 			{Key: "ours_confirmed", Label: "They confirmed our verifying key and our CA fingerprint", Kind: "check"},
@@ -69,7 +69,7 @@ var Phases = []Phase{
 		WorkedWhen: "one digest, the same on both sides",
 		Script:     "gb-agreement.sh",
 		Tag:        "With them",
-		AfterIntro: "Read the digest to each other, group count first. If it differs, don't tick: goatbuilder federate diff names the field.",
+		AfterIntro: "Read the digest to each other. If it differs, don't tick: goatbuilder federate diff names the field.",
 		After: []Field{
 			{Key: "digest_matched", Label: "They read the same agreement digest", Kind: "check"},
 		},
