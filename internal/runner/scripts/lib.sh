@@ -263,11 +263,17 @@ explain_from() {
 # the page shows progress) and kept in $GB_OUT. Returns goatbuilder's exit code
 # without stopping the script.
 gb_run() {
-	local rc f
+	local rc f line t
 	f=$(mktemp "$W/.gb-out.XXXXXX")
 	# goatbuilder names each phase as it starts it ("Phase 3 · T · init …"): pass
 	# that on as progress, so the page shows which of the fourteen is running.
-	gb "$@" 2>&1 | tee "$f" | awk '{ print; fflush() } match($0, /^Phase [0-9]+ · [A-Z]+ · /) { n = $2; t = substr($0, RLENGTH + 1); sub(/[:;—(].*/, "", t); printf "::progress %d/14 Phase %d: %s\n", n, n, t; fflush() }' && rc=0 || rc=${PIPESTATUS[0]}
+	gb "$@" 2>&1 | tee "$f" | while IFS= read -r line; do
+		printf '%s\n' "$line"
+		if [[ $line =~ ^Phase\ ([0-9]+)\ ·\ [A-Z]+\ ·\ (.*)$ ]]; then
+			t=${BASH_REMATCH[2]}
+			echo "::progress ${BASH_REMATCH[1]}/14 Phase ${BASH_REMATCH[1]}: ${t%%[:;(,]*}"
+		fi
+	done && rc=0 || rc=${PIPESTATUS[0]}
 	GB_OUT=$(cat "$f")
 	rm -f "$f"
 	return "$rc"
