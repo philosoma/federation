@@ -1,5 +1,5 @@
 diff --git a/crates/goatbuilder/src/federate/admit_role.rs b/crates/goatbuilder/src/federate/admit_role.rs
-index 37d21e2..bab2e97 100644
+index d5af124b..c5bbe9ca 100644
 --- a/crates/goatbuilder/src/federate/admit_role.rs
 +++ b/crates/goatbuilder/src/federate/admit_role.rs
 @@ -78,8 +78,19 @@ fn role_vars(repo: &Path) -> BTreeSet<String> {
@@ -32,9 +32,9 @@ index 37d21e2..bab2e97 100644
              continue;
          }
          let name = name.as_str().unwrap_or_default();
-@@ -446,6 +457,30 @@ mod tests {
-         "zenoh_router_image: \"ghcr.io/example-org/zenoh@sha256:00\"\nsite_id: zagros\n",
-     );
+@@ -753,6 +764,30 @@ mod tests {
+         }
+     }
  
 +    #[test]
 +    fn an_all_in_one_group_resolves_to_the_routers_play() {

@@ -15,8 +15,8 @@ COPY internal ./internal
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$VERSION" -o /out/federation ./cmd/federation
 
 FROM rust:1-trixie AS goatbuilder
-ARG GOATCORE_TAG=goatbuilder/v0.5.1
-ARG GOATCORE_COMMIT=89e7cc1a7c21fbf61f9712c182e70239bfbdb8d6
+ARG GOATCORE_TAG=goatbuilder/v0.7.2
+ARG GOATCORE_COMMIT=e7205628370d29cb662de134593127561a949727
 COPY third_party/goatcore/patches /patches
 RUN git clone -q --depth 1 --branch "$GOATCORE_TAG" https://github.com/USAREUR-AF/goatcore.git /gc \
     && cd /gc && [ "$(git rev-parse HEAD)" = "$GOATCORE_COMMIT" ] \
