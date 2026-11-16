@@ -21,7 +21,15 @@ h=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["hash"])' "$
 [ -n "$h" ] || gb_die "goatbuilder wrote no plan hash."
 step "What our core will admit"
 rm -rf "$GBW/admission/review.md"
-rc=0; gb_run deploy "$THEM" --yes --approve-plan "$h" --review-in-pr || rc=$?
+# Stop at phase 10. Once a peering is deployed, goatbuilder skips an unchanged
+# phase 10 and would otherwise go on to phases 11 and up on the edge.
+rc=0; gb_run deploy "$THEM" --yes --approve-plan "$h" --review-in-pr --to 10 || rc=$?
+if echo "$GB_OUT" | grep -q "phase 10 unchanged since it passed"; then
+	show raw_plan_hash "$h"
+	summary "plan ${h:0:19}… already admitted"
+	echo "::note The core already admits exactly this. Nothing to approve; Deploy has nothing new to place on the core."
+	exit 0
+fi
 a=$(echo "$GB_OUT" | grep -oE "approve-admission sha256:[0-9a-f]{64}" | head -1 | awk '{print $2}') || a=
 [ -n "$a" ] || a=$(grep -ohE "sha256:[0-9a-f]{64}" "$GBW/admission/review.md" 2>/dev/null | tail -1) || true
 [ -n "$a" ] || gb_die "goatbuilder didn't say what our core will admit (exit $rc). Open the log."
