@@ -161,7 +161,7 @@
         {{if eq .Status "running"}}
         <div class="progress" data-progress{{with .Progress}} data-pct="{{.Pct}}"{{end}}>
           <div class="pbar"><span class="pfill"></span></div>
-          <div class="plabel" data-plabel>{{with .Progress}}{{if .M}}{{.Label}}{{else}}Starting{{end}} · {{.Elapsed}}{{else}}Starting{{end}}</div>
+          <div class="plabel" data-plabel>{{with .Progress}}{{if .M}}{{.Label}}{{else}}Starting{{end}} · {{.Elapsed}}{{with .Left}} · {{.}}{{end}}{{else}}Starting{{end}}</div>
         </div>
         {{end}}
         {{if .Note}}<div class="note{{if eq .Status "failed"}} note-err{{end}}">{{.Note}}</div>{{end}}

@@ -50,24 +50,67 @@ type Runner struct {
 // Progress is where the running phase has got to, from its "::progress N/M
 // label" lines.
 type Progress struct {
-	N, M    int
-	Label   string
-	Started time.Time
+	N, M     int
+	Label    string
+	Phase    string // the goatbuilder phase running now, from its "Phase N · title" line
+	Started  time.Time
+	Expected time.Duration // how long this step took last time, if it ran before
 }
 
-// Pct is the share of steps finished, counting the current one as half done.
+// Pct is how far the step has got. With an earlier run to go by, it's the
+// share of that run's time gone, which tracks the slow part (goatbuilder) far
+// better than counting the script's steps, most of which take a second. It
+// stops at 95% until the step finishes. Without one, steps finished, the
+// current one counted as half done.
 func (p Progress) Pct() int {
+	if p.Expected > 0 {
+		return min(95, int(time.Since(p.Started)*100/p.Expected))
+	}
 	if p.M <= 0 {
 		return 0
 	}
 	pct := (2*p.N - 1) * 100 / (2 * p.M)
-	if pct < 0 {
-		return 0
+	return max(0, min(95, pct))
+}
+
+// Remaining says how long is left, judged by the last run, or "" without one.
+func (p Progress) Remaining() string {
+	if p.Expected <= 0 {
+		return ""
 	}
-	if pct > 100 {
-		return 100
+	left := p.Expected - time.Since(p.Started)
+	if left < 5*time.Second {
+		return "taking longer than last time"
 	}
-	return pct
+	left = left.Round(time.Second)
+	if left < time.Minute {
+		return fmt.Sprintf("about %ds left", int(left.Seconds()))
+	}
+	return fmt.Sprintf("about %dm %02ds left", int(left.Minutes()), int(left.Seconds())%60)
+}
+
+// expected is how long this step took when it last finished, for this peering
+// or, failing that, the most recent one for any peering.
+func (r *Runner) expected(them, phaseID string) time.Duration {
+	took := func(run *store.Run) time.Duration {
+		if run == nil || run.Status == store.StatusFailed || run.Started.IsZero() || !run.Finished.After(run.Started) {
+			return 0
+		}
+		return run.Finished.Sub(run.Started)
+	}
+	if p, ok := r.st.Get(them); ok {
+		if d := took(p.Runs[phaseID]); d > 0 {
+			return d
+		}
+	}
+	var best time.Time
+	var d time.Duration
+	for _, p := range r.st.List() {
+		if run := p.Runs[phaseID]; took(run) > 0 && run.Finished.After(best) {
+			best, d = run.Finished, took(run)
+		}
+	}
+	return d
 }
 
 // ProgressOf returns the progress of a phase if it is the one running.
@@ -157,7 +200,7 @@ func (r *Runner) Start(them, phaseID, by string) error {
 		return fmt.Errorf("another phase is running (%s). Wait for it to finish.", busy)
 	}
 	r.current = them + "/" + phaseID
-	r.progress = Progress{Started: time.Now()}
+	r.progress = Progress{Started: time.Now(), Expected: r.expected(them, phaseID)}
 	r.mu.Unlock()
 
 	err := r.st.Update(them, func(p *store.Peering) error {
@@ -221,6 +264,7 @@ func (r *Runner) Tail(them, phaseID string, n int64) string {
 var (
 	showLine     = regexp.MustCompile(`^::show ([a-z0-9_]+)=(.*)$`)
 	progressLine = regexp.MustCompile(`^::progress (\d+)/(\d+) ?(.*)$`)
+	gbPhaseLine  = regexp.MustCompile(`^Phase (\d+) · ([^:]+)`)
 )
 
 func (r *Runner) run(p store.Peering, ph *Phase, by string) {
@@ -290,9 +334,14 @@ func (r *Runner) run(p store.Peering, ph *Phase, by string) {
 				n, _ := strconv.Atoi(m[1])
 				total, _ := strconv.Atoi(m[2])
 				r.mu.Lock()
-				r.progress.N, r.progress.M, r.progress.Label = n, total, m[3]
+				r.progress.N, r.progress.M, r.progress.Label, r.progress.Phase = n, total, m[3], ""
 				r.mu.Unlock()
 				continue
+			}
+			if m := gbPhaseLine.FindStringSubmatch(line); m != nil {
+				r.mu.Lock()
+				r.progress.Phase = "phase " + m[1] + ": " + strings.TrimSpace(m[2])
+				r.mu.Unlock()
 			}
 			if rest, ok := strings.CutPrefix(line, "::note "); ok {
 				note = rest

@@ -237,6 +237,7 @@ type progressView struct {
 	Pct     int    `json:"pct"`
 	Label   string `json:"label"`
 	Elapsed string `json:"elapsed"`
+	Left    string `json:"left"`
 }
 
 func (s *server) progressOf(them, phaseID string) *progressView {
@@ -244,7 +245,11 @@ func (s *server) progressOf(them, phaseID string) *progressView {
 	if !ok {
 		return nil
 	}
-	return &progressView{N: p.N, M: p.M, Pct: p.Pct(), Label: p.Label, Elapsed: elapsed(time.Since(p.Started))}
+	label := p.Label
+	if p.Phase != "" {
+		label += " · " + p.Phase
+	}
+	return &progressView{N: p.N, M: p.M, Pct: p.Pct(), Label: label, Elapsed: elapsed(time.Since(p.Started)), Left: p.Remaining()}
 }
 
 func elapsed(d time.Duration) string {
