@@ -176,7 +176,7 @@ gb() {
 	local decl=$TREE/ops/federation/$FED_GB_ENVIRONMENT/peerings/$THEM/federation.toml port
 	unset FED_DECLARATION
 	if [ -f "$decl" ] && ! grep -q '^endpoint' "$decl"; then
-		port=$(sed -n 's/^peering_wg_listen_port: *//p' "$TREE/ops/ansible/group_vars/${THEM}_edge/peering-values.yml" 2>/dev/null | head -1)
+		port=$(sed -n 's/^peering_wg_listen_port: *//p' "$TREE/ops/ansible/group_vars/${THEM}_edge/peering-values.yml" 2>/dev/null | head -1) || port=
 		sed "/^listener/i endpoint             = \"unset.invalid:${port:-51820}\"" "$decl" >"$GBW/federation.toml"
 		export FED_DECLARATION=$GBW/federation.toml
 	fi

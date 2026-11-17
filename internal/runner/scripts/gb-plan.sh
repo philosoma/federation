@@ -27,7 +27,7 @@ step "What our core will admit"
 # carries on with 11-13. So a peering that is fully deployed under this same
 # agreement isn't asked again here: nothing new would be placed.
 phases() { python3 -c 'import json,sys; p=json.load(open(sys.argv[1])).get("phases",{}); print(" ".join(n for n in sys.argv[2:] if p.get(n,{}).get("outcome")!="passed"))' "$GBW/state.json" "$@" 2>/dev/null || echo "$*"; }
-admitted=$(sed -n 's/^ *Agreement digest: *//p' "$GBW/admission/review.md" 2>/dev/null | head -1)
+admitted=$(sed -n 's/^ *Agreement digest: *//p' "$GBW/admission/review.md" 2>/dev/null | head -1) || admitted=
 if [ -z "$(phases 10 11 12 13)" ] && [ -n "$admitted" ] && [ "$admitted" = "$FED_DIGEST" ]; then
 	show raw_plan_hash "$h"
 	summary "plan ${h:0:19}… approved; the core already admits this agreement"
