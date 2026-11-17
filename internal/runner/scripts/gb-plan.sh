@@ -36,17 +36,12 @@ if [ -z "$(phases 10 11 12 13)" ] && [ -n "$admitted" ] && [ "$admitted" = "$FED
 fi
 rm -rf "$GBW/admission/review.md"
 rc=0; gb_run deploy "$THEM" --yes --approve-plan "$h" --review-in-pr || rc=$?
-if echo "$GB_OUT" | grep -q "phase 10 unchanged since it passed"; then
-	show raw_plan_hash "$h"
-	summary "plan ${h:0:19}… already admitted"
-	echo "::note The core already admits exactly this. Nothing to approve; Deploy has nothing new to place on the core."
-	exit 0
-fi
-# An earlier Deploy already placed this admission, so goatbuilder found nothing
-# to review and went on with phases 11-13. Keep what it wrote, and say so.
-if [ "$rc" -eq 0 ] && ! echo "$GB_OUT" | grep -q "GB-197"; then
+# Phase 10 was unchanged, or already in place: goatbuilder didn't stop for a
+# review and went on with phases 11-13. Only all of them passing is a pass;
+# keep what it wrote, and say so.
+if ! echo "$GB_OUT" | grep -q "GB-197" && { [ "$rc" -eq 0 ] || echo "$GB_OUT" | grep -qE "^Phase 1[123] · "; }; then
 	left=$(phases 10 11 12 13)
-	[ -z "$left" ] || gb_die "Our core already had this admission, so goatbuilder went on to deploy, and stopped before phase ${left%% *} finished. Open the log, fix what it names, then run Deploy."
+	[ -z "$left" ] || gb_die "Our core already had this admission, so goatbuilder went on to deploy, and phase ${left%% *} didn't finish. Open the log, fix what it names, then run Review again."
 	git -C "$CFG" fetch -q origin && git -C "$CFG" reset -q --hard origin/main
 	tree_to_config
 	push_config "Admit $THEM on the core (goatbuilder federate deploy, from Review)"
