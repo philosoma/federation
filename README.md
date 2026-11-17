@@ -116,8 +116,12 @@ without the required ones.
 
 ```sh
 go test ./...
-docker build --build-arg VERSION=$(git rev-parse --short HEAD) -t federation:dev .
+./build.sh
 ```
+
+The app is versioned after the goatbuilder it carries: goatbuilder 0.7.2 gives
+version `0.7.2-<commit>`, tagged `federation:0.7.2` and `federation:0.7.2-<commit>`.
+Status shows the running version.
 
 The image builds goatbuilder from goatcore's release tag (the commit is pinned)
 with the patches in `third_party/goatcore/patches`: fixes found while federating

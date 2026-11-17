@@ -53,7 +53,7 @@ PY
 )
 
 ifaces=$(echo "$links" | awk 'NF{print $2}' | sort -u | tr '\n' ' ')
-edge=$(ssh "$FED_EDGE_USER@$FED_EDGE_HOST" "now=\$(date +%s); echo now \$now; for i in $ifaces; do echo hs \$i \$(sudo -n wg show \$i latest-handshakes 2>/dev/null | awk '{print \$2}' | sort -n | tail -1); echo tr \$i \$(sudo -n wg show \$i transfer 2>/dev/null | awk '{r+=\$2; t+=\$3} END{print r+0, t+0}'); done; sudo -n docker ps --format 'ctr {{.Names}} {{.Status}}' | grep goat-zenoh-edge-; true" 2>/dev/null) || errors+=("edge: unreachable")
+edge=$(ssh "$FED_EDGE_USER@$FED_EDGE_HOST" "now=\$(date +%s); echo now \$now; for i in $ifaces; do echo hs \$i \$(sudo -n wg show \$i latest-handshakes 2>/dev/null | awk '{print \$2}' | sort -n | tail -1); echo tr \$i \$(sudo -n wg show \$i transfer 2>/dev/null | awk '{r+=\$2; t+=\$3} END{print r+0, t+0}'); echo lp \$i \$(sudo -n wg show \$i listen-port 2>/dev/null); echo ep \$i \$(sudo -n wg show \$i endpoints 2>/dev/null | awk '{print \$2}' | head -1); echo ad \$i \$(ip -4 -br addr show \$i 2>/dev/null | awk '{print \$3}'); done; sudo -n docker ps --format 'ctr {{.Names}} {{.Status}}' | grep goat-zenoh-edge-; true" 2>/dev/null) || errors+=("edge: unreachable")
 core=$(ssh "$FED_CORE_USER@$FED_CORE_HOST" "sudo -n docker ps --format 'ctr {{.Names}} {{.Status}}' | grep goat-fed-republisher-; true" 2>/dev/null) || errors+=("core: unreachable")
 
 # What goatbuilder federate recorded for the peerings it runs (read-only).
@@ -66,7 +66,7 @@ fi
 python3 - "$links" "$edge" "$core" "${errors[@]+"${errors[@]}"}" <<'PY'
 import json, sys, time
 links_s, edge_s, core_s, errors = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
-now, hs, tr, ctr = None, {}, {}, {}
+now, hs, tr, ctr, lp, ep, ad = None, {}, {}, {}, {}, {}, {}
 for line in (edge_s + "\n" + core_s).splitlines():
     p = line.split()
     if not p:
@@ -77,6 +77,8 @@ for line in (edge_s + "\n" + core_s).splitlines():
         hs[p[1]] = int(p[2])
     elif p[0] == "tr" and len(p) == 4:
         tr[p[1]] = (int(p[2]), int(p[3]))
+    elif p[0] in ("lp", "ep", "ad") and len(p) == 3:
+        {"lp": lp, "ep": ep, "ad": ad}[p[0]][p[1]] = "" if p[2] == "(none)" else p[2]
     elif p[0] == "ctr" and len(p) >= 3:
         ctr[p[1]] = " ".join(p[2:])
 out = []
@@ -92,6 +94,7 @@ for line in links_s.splitlines():
         "expires": "" if end == "-" else end,
         "handshake_age": (now - h) if (now and h) else None,
         "rx": tr.get(iface, (0, 0))[0], "tx": tr.get(iface, (0, 0))[1],
+        "listen_port": lp.get(iface, ""), "peer_endpoint": ep.get(iface, ""), "address": ad.get(iface, ""),
         "edge_router": ctr.get(f"goat-zenoh-edge-{them}", ""),
         "republisher": ctr.get(f"goat-fed-republisher-{them}", ""),
     })

@@ -41,7 +41,7 @@
 {{with .Status}}
 <section class="hero status-hero">
   <img class="hero-mark" src="/static/emblem.svg" alt="" width="52" height="52">
-  <div><h1>Federation links</h1><p>Every partner our core admits, measured every minute from the edge and the core.{{if .Checked}} Checked {{.Checked}}.{{else}} Checking…{{end}}</p></div>
+  <div><h1>Federation links</h1><p>Every partner our core admits, measured every minute from the edge and the core.{{if .Checked}} Checked {{.Checked}}.{{else}} Checking…{{end}}</p><p class="app-version">Federation app <code>{{$.Version}}</code></p></div>
 </section>
 <section class="tiles" aria-label="Summary">
   <div class="card"><div class="tile-head"><span class="kicker">Federated</span><span class="badge {{if .Live}}ok{{end}}">{{if .Live}}Live{{else}}None{{end}}</span></div><div class="tile-value">{{.Live}}</div><div class="tile-detail">links up and carrying</div></div>
@@ -61,6 +61,9 @@
     <dl class="link-facts">
       <div><dt>Tunnel</dt><dd>handshake {{.Handshake}}</dd></div>
       <div><dt>Traffic</dt><dd>{{.Traffic}}</dd></div>
+      <div><dt>Who dials</dt><dd>{{.Dials}}</dd></div>
+      <div><dt>Tunnel</dt><dd><code>{{.Tunnel}}</code></dd></div>
+      <div><dt>Link address</dt><dd><code>{{.Link}}</code></dd></div>
       <div><dt>Edge router</dt><dd>{{.EdgeRouter}}</dd></div>
       <div><dt>Republisher</dt><dd>{{.Republisher}}</dd></div>
       <div><dt>Agreement ends</dt><dd>{{if .Expires}}{{.Expires}} ({{.DaysLeft}} days){{else}}not recorded{{end}}</dd></div>
@@ -179,7 +182,7 @@
         </div>
         {{end}}
         {{if .Outputs}}
-        <dl class="outputs">{{range .Outputs}}<div><dt>{{label .Key}}</dt><dd><code>{{.Value}}</code></dd></div>{{end}}</dl>
+        <dl class="outputs">{{range .Outputs}}<div><dt>{{label .Key}}</dt><dd>{{if isURL .Value}}<a href="{{.Value}}" target="_blank" rel="noopener">{{.Value}} ↗</a>{{else}}<code>{{.Value}}</code>{{end}}</dd></div>{{end}}</dl>
         {{end}}
         {{with .Plan}}
         <div class="review">
@@ -224,7 +227,7 @@
         </div>
         {{if .Status}}
         <details class="log"{{if .OpenLog}} open{{end}}>
-          <summary>Log <a href="/log?n={{$n}}&amp;phase={{.ID}}" target="_blank" rel="noopener">full ↗</a></summary>
+          <summary>Log <a href="/log?n={{$n}}&amp;phase={{.ID}}" target="_blank" rel="noopener">full ↗</a>{{with .Took}} <span class="took">· took {{.}}</span>{{end}}</summary>
           <pre data-log>{{.Log}}</pre>
         </details>
         {{end}}

@@ -225,10 +225,10 @@ func TestGuidedFlow(t *testing.T) {
 	if w := do(h, "POST", "/run", url.Values{"n": {"usa"}, "phase": {"g3"}}, nil); !strings.Contains(w.Header().Get("Location"), "error=") {
 		t.Fatal("Agree ran before the keys were confirmed")
 	}
-	if w := do(h, "POST", "/record", url.Values{"n": {"usa"}, "phase": {"g2"}, "their_key": {"short"}, "ours_confirmed": {"on"}, "theirs_confirmed": {"on"}}, nil); !strings.Contains(w.Header().Get("Location"), "error=") {
-		t.Fatal("a malformed key was recorded")
+	if w := do(h, "POST", "/record", url.Values{"n": {"usa"}, "phase": {"g2"}, "ours_confirmed": {"on"}}, nil); !strings.Contains(w.Header().Get("Location"), "error=") {
+		t.Fatal("the read-back was recorded with a box unticked")
 	}
-	record(t, h, "usa", "g2", url.Values{"their_key": {testKey}, "ours_confirmed": {"on"}, "theirs_confirmed": {"on"}})
+	record(t, h, "usa", "g2", url.Values{"ours_confirmed": {"on"}, "theirs_confirmed": {"on"}})
 	run(t, h, rn, "usa", "g3")
 	record(t, h, "usa", "g3", url.Values{"digest_matched": {"on"}})
 	run(t, h, rn, "usa", "g4")
@@ -252,6 +252,11 @@ func TestGuidedFlow(t *testing.T) {
 	// With every peering finished, Setup opens on the new-peering form.
 	if body := do(h, "GET", "/setup", nil, nil).Body.String(); strings.Contains(body, `class="steps"`) || !strings.Contains(body, "Start a new peering") {
 		t.Fatal("Setup should open on the new-peering form")
+	}
+	// Agree again: Review, Deploy and Prove were done against the old agreement.
+	run(t, h, rn, "usa", "g3")
+	if p, _ := st.Get("usa"); p.Runs["g4"] != nil || p.Runs["g5"] != nil || p.Runs["g6"] != nil || p.Runs["g2"] == nil {
+		t.Fatalf("running Agree again kept the later steps or lost the earlier: %v", p.Runs)
 	}
 }
 
@@ -298,5 +303,13 @@ func TestWaitingOnThem(t *testing.T) {
 	body := do(h, "GET", "/setup?n=lva", nil, nil).Body.String()
 	if !strings.Contains(body, "Waiting for them") || strings.Contains(body, "Confirm and continue") {
 		t.Fatal("a step waiting on the partner should say so and ask for nothing")
+	}
+}
+
+func TestCountry3(t *testing.T) {
+	for them, want := range map[string]string{"est": "ee", "est2": "ee", "usa": "us", "uk1": "", "ab": ""} {
+		if c, _ := country3(them); c.Flag != want {
+			t.Errorf("%s: flag %q, want %q", them, c.Flag, want)
+		}
 	}
 }

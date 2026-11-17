@@ -548,3 +548,6 @@ table.acc td:last-child { color: var(--fog-2); overflow-wrap: anywhere; }
 .step.is-current .phase-no { border-color: var(--green-mid); color: var(--fog-0); }
 .spire-check { color: var(--fog-0); } .spire-check small { display: block; }
 .spire-change { margin-top: .4em; }
+
+.app-version { margin-top: .25em; font-size: .85em; color: var(--fog-2); }
+.took { color: var(--fog-2); font-weight: normal; }

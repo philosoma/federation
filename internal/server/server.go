@@ -54,9 +54,11 @@ func New(cfg Config, st *store.Store, run *runner.Runner, version string, log *s
 		"ago":   ago,
 		"label": outputLabel,
 		"upper": strings.ToUpper,
+		// isURL: an output that is a web address is shown as a link.
+		"isURL": func(v string) bool { return strings.HasPrefix(v, "https://") },
 		// flag gives the flag file for an alpha-3 code, or "" when there's none
 		// (a code that isn't a country, such as uk1).
-		"flag": func(them string) string { return countries[them].Flag },
+		"flag": func(them string) string { c, _ := country3(them); return c.Flag },
 	}).ParseFS(templateFS, "templates/*.html")
 	if err != nil {
 		return nil, err
@@ -211,6 +213,7 @@ type row struct {
 	Log                      string
 	OpenLog                  bool
 	Finished                 time.Time
+	Took                     string // how long the last run took
 	By                       string
 	Progress                 *progressView
 	Index                    int  // 1-based position
@@ -317,6 +320,9 @@ func (s *server) rows(p *store.Peering, busy string) (rows []row, done, total in
 			run = &store.Run{}
 		}
 		rw := row{Phase: ph, Status: run.Status, Note: run.Note, Finished: run.Finished, By: run.By}
+		if !run.Started.IsZero() && run.Finished.After(run.Started) {
+			rw.Took = elapsed(run.Finished.Sub(run.Started))
+		}
 		rw.Chip, rw.StatusText = chip(run.Status)
 		// "Not yet" from a step (their package isn't published, say) is their
 		// move, not ours; a step that ran and wants a confirmation is ours.
@@ -442,6 +448,7 @@ type linkRow struct {
 	Problems                []string
 	FlashFrom, FlashOurs    string
 	SetupLink, SetupNote    string
+	Dials, Tunnel, Link     string // who dials whom and where; our WireGuard end; the link's addresses
 	Admitted                bool
 	Send                    *sendView
 }
@@ -541,9 +548,32 @@ func (s *server) buildStatus(list []store.Peering, busy string) *statusView {
 
 func (s *server) linkRow(l runner.LinkStatus, records map[string]store.Peering) linkRow {
 	row := linkRow{Them: l.Them, Admitted: true, EdgeRouter: orDash(l.EdgeRouter), Republisher: orDash(l.Republisher), Expires: l.Expires}
+	row.Tunnel = l.Iface
+	if l.ListenPort != "" {
+		row.Tunnel += " · our edge listens on udp/" + l.ListenPort
+	}
+	row.Link = orDash(l.Address)
+	if l.Address != "" {
+		row.Link += " (ours) · zenoh tcp/7448"
+	}
+	switch {
+	case l.PeerEndpoint != "":
+		row.Dials = "their end is at " + l.PeerEndpoint
+	default:
+		row.Dials = "their end hasn't been seen yet"
+	}
 	if p, ok := records[l.Them]; ok {
 		row.Name, row.SetupLink = p.Name, "/setup?n="+l.Them
-	} else if c, ok := countries[l.Them]; ok {
+		if g1 := p.Runs["g1"]; p.WeListen {
+			at := ""
+			if g1 != nil && g1.Outputs["endpoint"] != "" {
+				at = " at " + g1.Outputs["endpoint"]
+			}
+			row.Dials = "they dial us" + at + "; " + row.Dials
+		} else {
+			row.Dials = "we dial them; " + row.Dials
+		}
+	} else if c, ok := country3(l.Them); ok {
 		row.Name = c.Name
 	} else {
 		row.Name = strings.ToUpper(l.Them)
@@ -630,7 +660,7 @@ func (s *server) handleSend(w http.ResponseWriter, r *http.Request) {
 	name := strings.ToUpper(them)
 	if p, ok := s.st.Get(them); ok {
 		name = p.Name
-	} else if c, ok := countries[them]; ok {
+	} else if c, ok := country3(them); ok {
 		name = c.Name
 	}
 	// Only partners the core admits: the box isn't shown for any other.
@@ -933,9 +963,26 @@ func outputLabel(k string) string {
 		return "Link"
 	case "endpoint":
 		return "Our endpoint"
+	case "directory":
+		return "Directory"
+	case "directory_entry":
+		return "Their entry on the directory"
 	}
 	s := strings.ReplaceAll(k, "_", " ")
 	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+// country3 finds a peering code's country: the code itself, else its first
+// three letters, so a second peering with the same nation (est2) keeps the flag.
+func country3(them string) (country, bool) {
+	if c, ok := countries[them]; ok {
+		return c, true
+	}
+	if len(them) > 3 {
+		c, ok := countries[them[:3]]
+		return c, ok
+	}
+	return country{}, false
 }
 
 func sortedKeys(m map[string]string) []string {

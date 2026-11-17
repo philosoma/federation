@@ -18,6 +18,9 @@ type LinkStatus struct {
 	HandshakeAge *int   `json:"handshake_age"`
 	RX           int64  `json:"rx"`
 	TX           int64  `json:"tx"`
+	ListenPort   string `json:"listen_port"`   // our edge's WireGuard port
+	PeerEndpoint string `json:"peer_endpoint"` // where their end was last seen
+	Address      string `json:"address"`       // our end of the link, with its prefix
 	EdgeRouter   string `json:"edge_router"`
 	Republisher  string `json:"republisher"`
 }

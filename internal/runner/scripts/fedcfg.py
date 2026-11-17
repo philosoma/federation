@@ -93,13 +93,20 @@ def gb_reads(a):
         return
     sets = [s for s in a.sets.split(",") if s]
     reads = partner_reads(us, them, sets)
+    # Match the list's own indent: admission rewrites the file with the items
+    # at the key's indent, and an entry indented deeper would parse as part
+    # of the partner above it. No comments: admission can't keep them (GB-237).
+    m = re.search(r"^(\s*)- sovereign:", sp, re.M)
+    i = m.group(1) if m else "  "
+    def items(xs):
+        return "".join(f"{i}  - {q(x)}\n" for x in xs)
     sp = sp.rstrip("\n") + (
-        f"\n  - sovereign: {them}\n"
-        f"    cn: fed.{them}.{us}.01\n"
-        f"    release_key_exprs: [{', '.join(q(r) for r in reads)}]  # its own prefix + acceptance keys\n"
-        f"    release_interest_key_exprs: [\"from/{us}/**\"]\n"
-        f"    republisher_cn: fed.{us}.{them}.republisher.01\n"
-        f"    republisher_release_key_exprs: [{', '.join(q(f'release/{s}/**') for s in sets)}]\n"
+        f"\n{i}- sovereign: {them}\n"
+        f"{i}  cn: fed.{them}.{us}.01\n"
+        f"{i}  release_key_exprs:\n" + items(reads) +
+        f"{i}  release_interest_key_exprs:\n" + items([f"from/{us}/**"]) +
+        f"{i}  republisher_cn: fed.{us}.{them}.republisher.01\n"
+        f"{i}  republisher_release_key_exprs:\n" + items([f"release/{s}/**" for s in sets])
     )
     write(sp_p, sp)
     print(f"{them}: reads {', '.join(reads)} ({os.path.basename(sp_p)})")

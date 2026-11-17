@@ -6,6 +6,9 @@ STEPS=3
 setup_home
 sync_repos
 assemble
+# The directory, for the operator to look at: their entry, and any problem with it.
+show directory "$FED_DIRECTORY_URL/"
+show directory_entry "$FED_DIRECTORY_URL/v1/parties/$THEM"
 step "goatbuilder federate $THEM: phases 1 to 5"
 rc=0; gb_run "$THEM" --yes --confirm || rc=$?
 # goatbuilder keeps the partner package it first took and only warns when the
@@ -38,7 +41,7 @@ if echo "$GB_OUT" | grep -q "GB-192"; then
 	[ -n "$lacks" ] && echo "::note Their package is incomplete. $lacks Ask them to declare [transport] and [data] in their federation.toml and run their exchange again, then run this again."
 	# Their key as the directory has it, to compare while they read it out.
 	their_key=$(pick 'their verifying key[^:]*: ')
-	[ -n "$their_key" ] && show their_key "$their_key"
+	[ -n "$their_key" ] && show their_key "$their_key" && show raw_their_key "$(echo "$their_key" | tr -d ' ')"
 	show their_ca "$(groups "${their_ca#sha256:}")"
 	show raw_their_ca "$their_ca"
 	if echo "$GB_OUT" | grep -qE '^ +FAIL '; then echo "::note The compatibility report has a FAIL row: read it in the log before you confirm anything."; fi

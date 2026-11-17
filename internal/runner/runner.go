@@ -163,6 +163,12 @@ func (r *Runner) Start(them, phaseID, by string) error {
 	err := r.st.Update(them, func(p *store.Peering) error {
 		run := p.Run(phaseID)
 		*run = store.Run{Status: store.StatusRunning, Started: time.Now().UTC(), By: by}
+		// Running a step again makes the steps after it stale: they were done
+		// against what this step is about to replace. Clear them, so the page
+		// shows plainly what's left to do. The readiness check changes nothing.
+		if phaseID != "ready" {
+			resetAfter(p, phaseID)
+		}
 		return nil
 	})
 	if err != nil {
@@ -171,6 +177,14 @@ func (r *Runner) Start(them, phaseID, by string) error {
 	}
 	go r.run(p, ph, by)
 	return nil
+}
+
+// resetAfter clears every step after phaseID. Their logs stay on disk.
+func resetAfter(p *store.Peering, phaseID string) {
+	i, _ := Lookup(phaseID)
+	for _, later := range Phases[i+1:] {
+		delete(p.Runs, later.ID)
+	}
 }
 
 func (r *Runner) release() {
@@ -350,8 +364,14 @@ func (r *Runner) peeringEnv(p *store.Peering, work string) []string {
 		spire = "true"
 	}
 	env = append(env, "FED_METHOD="+p.Method, "FED_SPIRE="+spire)
-	if run := p.Runs["g2"]; run != nil && run.Confirm != nil && run.Confirm["their_key"] != "" {
-		env = append(env, "FED_THEIR_KEY="+run.Confirm["their_key"])
+	// Their key as the exchange showed it and the operator ticked as read back
+	// (older records hold the key they typed).
+	if run := p.Runs["g2"]; run != nil {
+		if k := run.Outputs["raw_their_key"]; keyShape.MatchString(k) {
+			env = append(env, "FED_THEIR_KEY="+k)
+		} else if k := run.Confirm["their_key"]; k != "" {
+			env = append(env, "FED_THEIR_KEY="+k)
+		}
 	}
 	if run := p.Runs["g2"]; run != nil && run.Outputs["raw_their_ca"] != "" {
 		env = append(env, "FED_THEIR_CA="+run.Outputs["raw_their_ca"])
@@ -384,9 +404,6 @@ func (r *Runner) Record(them, phaseID string, values map[string]string) error {
 			}
 		default:
 			v = strings.Join(strings.Fields(v), "")
-			if f.Key == "their_key" && !keyShape.MatchString(v) {
-				return errors.New("their verifying key should be 44 characters of base64, ending in =")
-			}
 			if v == "" {
 				return fmt.Errorf("fill in %q", f.Label)
 			}

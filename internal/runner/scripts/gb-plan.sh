@@ -3,7 +3,7 @@
 # core will admit. Changes no host.
 . "$FED_SCRIPTS/lib.sh"
 STEPS=5
-: "${FED_THEIR_KEY:?}" "${FED_THEIR_CA:?}" "${FED_DIGEST:?Confirm the digest first}"
+: "${FED_DIGEST:?Confirm the digest first}"
 setup_home
 sync_repos
 step "What $THEM may read on our core: its own prefix and the acceptance keys"
@@ -13,7 +13,9 @@ assemble
 # Deploy refuses a plan whose host-allocation check was skipped (GB-188).
 python3 "$FED_SCRIPTS/fedcfg.py" gb-links --repo "$CFG" --them "$THEM" --gb "$FED_STATE/gb" || die "Couldn't write the other peerings' link subnets for goatbuilder."
 step "goatbuilder federate $THEM: phases 6 to 9"
-gb_run "$THEM" --yes --partner-key "$FED_THEIR_KEY" --partner-ca-fingerprint "$FED_THEIR_CA" --agreement-digest "$FED_DIGEST" \
+# From phase 6: phases 1 and 2 are never skipped, so starting at 1 would redo
+# the edge's Ansible (minutes) for nothing. Phase 6 takes the confirmed digest.
+gb_run "$THEM" --yes --from 6 --to 9 --agreement-digest "$FED_DIGEST" \
 	|| gb_die "Phases 6 to 9 stopped. The log names the phase and what to fix."
 step "goatbuilder federate plan $THEM"
 gb_run plan "$THEM" || gb_die "The plan is blocked: its conflicts and readiness rows are in the log."

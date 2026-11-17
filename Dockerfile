@@ -4,7 +4,7 @@
 # plus our patches), Ansible
 # with its collections, the AWS SSM plugin, git, ssh and the docker client.
 #
-#   docker build --build-arg VERSION=$(git rev-parse --short HEAD) -t federation:dev .
+#   ./build.sh   (versions the app after goatbuilder: 0.7.2-<commit>)
 
 FROM golang:1.26-trixie AS app
 ARG VERSION=dev
