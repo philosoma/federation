@@ -8,18 +8,18 @@ setup_home
 sync_repos
 assemble
 step "goatbuilder federate $THEM: phase 6"
-# Phase 6 alone. Phases 1 and 2 are never skipped, so a run from phase 1 would
-# redo the edge's Ansible (minutes) for nothing. Exchange already recorded both
-# keys (--confirm) and took any new package of theirs.
-if grep -q "^$THEM=" "$GBW/keys.txt" 2>/dev/null || [ -z "${FED_THEIR_KEY:-}" ]; then
-	rc=0; gb_run "$THEM" --yes --from 6 --to 6 || rc=$?
-else
-	# Their key isn't in the keyring yet: phase 5 records the one the exchange
-	# showed and the operator ticked as read back.
+# Phases 5 and 6 only. Phases 1 and 2 are never skipped, so a run from phase 1
+# would redo the edge's Ansible (minutes) for nothing. Phase 5 is cheap: it
+# binds their key as the exchange showed it (a partner may have rotated it) and
+# places their CA; phase 6 composes and stops with the digest to read aloud.
+if [ -n "${FED_THEIR_KEY:-}" ]; then
 	rc=0; gb_run "$THEM" --yes --from 5 --to 6 --partner-key "$FED_THEIR_KEY" --partner-ca-fingerprint "$FED_THEIR_CA" || rc=$?
+else
+	rc=0; gb_run "$THEM" --yes --from 6 --to 6 --confirm || rc=$?
 fi
+# Only a digest goatbuilder printed for this run counts: an agreement.json left
+# by an earlier run may be stale.
 d=$(echo "$GB_OUT" | grep -oE "read sha256:[0-9a-f]{64}" | head -1 | sed 's/^read //') || d=
-if [ -z "$d" ] && [ -f "$GBW/agreement.json" ] && echo "$GB_OUT" | grep -q "GB-192"; then d="sha256:$(sha256sum "$GBW/agreement.json" | awk '{print $1}')"; fi
 if [ -n "$d" ]; then
 	# An agreement can compose and still federate nothing: check what it carries
 	# before anyone reads its digest.

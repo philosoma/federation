@@ -16,7 +16,7 @@ import sys
 
 # The acceptance check and the round-trip responder stage under the set itself,
 # shared by every partner: test data only.
-ACCEPTANCE_KEYS = ("acceptance", "fedcheck-ack")
+ACCEPTANCE_KEYS = ("acceptance", "fedcheck", "fedcheck-ack")
 
 
 def read(p):
@@ -32,6 +32,23 @@ def write(p, s):
 
 def q(s):
     return '"' + s + '"'
+
+
+def offered_sets(repo):
+    """The release sets we offer, from [data] release in our federation.toml
+    (release/<set>/**), so a new partner reads every set we offer."""
+    import glob
+    sets = []
+    for f in sorted(glob.glob(os.path.join(repo, "ops/federation/*/federation.toml"))):
+        t = read(f)
+        m = re.search(r"^\[data\](.*?)(?=^\[|\Z)", t, re.M | re.S)
+        r = re.search(r"^release\s*=\s*\[(.*?)\]", m.group(1), re.M | re.S) if m else None
+        for x in re.findall(r'"release/([^/"]+)/\*\*"', r.group(1) if r else ""):
+            if x not in sets:
+                sets.append(x)
+        if sets:
+            break
+    return sets or ["REL-ALL"]
 
 
 def partner_reads(us, them, sets):
@@ -91,7 +108,7 @@ def gb_reads(a):
     if re.search(rf"^\s*- sovereign: {re.escape(them)}\s*$", sp, re.M):
         print(f"{them} already has an entry in {os.path.basename(sp_p)}")
         return
-    sets = [s for s in a.sets.split(",") if s]
+    sets = [s for s in a.sets.split(",") if s] or offered_sets(a.repo)
     reads = partner_reads(us, them, sets)
     # Match the list's own indent: admission rewrites the file with the items
     # at the key's indent, and an entry indented deeper would parse as part
@@ -168,7 +185,6 @@ def gb_halves(a):
         ("peering_spire_server_host", f"{a.core_name}   # unused while SPIRE is off; delegate_to is evaluated before `when`"),
         ("goat_zenoh_edge_image", site_value(a.repo, a.site, "goat_zenoh_edge_image")),
         ("goat_zenoh_edge_trust_mode", "fragment"),
-        ("goat_zenoh_edge_partner_ca_path", f"{d}/partner-ca.pem   # {them.upper()}'s CA only, never a core trust file"),
         ("goat_zenoh_edge_our_ca_path", f"{d}/our-ca.pem"),
         ("goat_zenoh_edge_core_endpoints", f"\n  - \"tls/{a.core_host}:7447#root_ca_certificate_file={d}/our-ca.pem\""),
         ("goat_zenoh_edge_core_interface", "wt0"),
@@ -307,7 +323,7 @@ def main():
     p = sub.add_parser("gb-reads")
     for k in ("repo", "them", "us", "site"):
         p.add_argument("--" + k, required=True)
-    p.add_argument("--sets", default="REL-ALL")
+    p.add_argument("--sets", default="")
     a = ap.parse_args()
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,15}", a.them):
         sys.exit("bad sovereign id")

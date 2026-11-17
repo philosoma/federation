@@ -560,28 +560,34 @@ func (s *server) linkRow(l runner.LinkStatus, records map[string]store.Peering) 
 	row := linkRow{Them: l.Them, Admitted: true, EdgeRouter: orDash(l.EdgeRouter), Republisher: orDash(l.Republisher), Expires: l.Expires}
 	row.Tunnel = l.Iface
 	if l.ListenPort != "" {
-		row.Tunnel += " · our edge listens on udp/" + l.ListenPort
+		row.Tunnel += " · edge port udp/" + l.ListenPort
 	}
 	row.Link = "not on the interface yet"
 	if l.Address != "" {
 		row.Link = l.Address + " (ours) · zenoh tcp/7448"
 	}
-	switch {
-	case l.PeerEndpoint != "":
+	// Who dials whom. A partner that dials us may come in through the
+	// forwarder, so the tunnel's peer address is the carrier, not them: the
+	// public address they dial is the one to show.
+	if l.PeerEndpoint != "" {
 		row.Dials = "their end is at " + l.PeerEndpoint
-	default:
+	} else {
 		row.Dials = "their end hasn't been seen yet"
 	}
 	if p, ok := records[l.Them]; ok {
 		row.Name, row.SetupLink = p.Name, "/setup?n="+l.Them
 		if g1 := p.Runs["g1"]; p.WeListen {
-			at := ""
+			row.Dials = "they dial us"
 			if g1 != nil && g1.Outputs["endpoint"] != "" {
-				at = " at " + g1.Outputs["endpoint"]
+				row.Dials += " at " + g1.Outputs["endpoint"]
 			}
-			row.Dials = "they dial us" + at + "; " + row.Dials
+			if l.HandshakeAge == nil {
+				row.Dials += "; not connected yet"
+			}
+		} else if l.PeerEndpoint != "" {
+			row.Dials = "we dial them at " + l.PeerEndpoint
 		} else {
-			row.Dials = "we dial them; " + row.Dials
+			row.Dials = "we dial them; their address isn't set yet"
 		}
 	} else if c, ok := country3(l.Them); ok {
 		row.Name = c.Name

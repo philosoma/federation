@@ -48,11 +48,11 @@ for them in re.findall(r"^\s*- sovereign:\s*([a-z0-9-]+)", text, re.M):
         ev = os.path.join(cfg, "ops/ansible/group_vars", f"{them}_edge", name)
         m = m or (re.search(r"^peering_wg_interface:\s*\"?([A-Za-z0-9_-]+)", open(ev).read(), re.M) if os.path.exists(ev) else None)
     digest, end = ends.get(them, ("", ""))
-    print(them, m.group(1) if m else "wg-fed0", digest or "-", end or "-")
+    print(them, m.group(1) if m else "-", digest or "-", end or "-")
 PY
 )
 
-ifaces=$(echo "$links" | awk 'NF{print $2}' | sort -u | tr '\n' ' ')
+ifaces=$(echo "$links" | awk 'NF && $2 != "-" {print $2}' | sort -u | tr '\n' ' ')
 edge=$(ssh "$FED_EDGE_USER@$FED_EDGE_HOST" "now=\$(date +%s); echo now \$now; for i in $ifaces; do echo hs \$i \$(sudo -n wg show \$i latest-handshakes 2>/dev/null | awk '{print \$2}' | sort -n | tail -1); echo tr \$i \$(sudo -n wg show \$i transfer 2>/dev/null | awk '{r+=\$2; t+=\$3} END{print r+0, t+0}'); echo lp \$i \$(sudo -n wg show \$i listen-port 2>/dev/null); echo ep \$i \$(sudo -n wg show \$i endpoints 2>/dev/null | awk '{print \$2}' | head -1); echo ad \$i \$(ip -4 -br addr show \$i 2>/dev/null | awk '{print \$3}'); done; sudo -n docker ps --format 'ctr {{.Names}} {{.Status}}' | grep goat-zenoh-edge-; true" 2>/dev/null) || errors+=("edge: unreachable")
 core=$(ssh "$FED_CORE_USER@$FED_CORE_HOST" "sudo -n docker ps --format 'ctr {{.Names}} {{.Status}}' | grep goat-fed-republisher-; true" 2>/dev/null) || errors+=("core: unreachable")
 

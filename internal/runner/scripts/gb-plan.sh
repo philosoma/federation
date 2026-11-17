@@ -22,23 +22,39 @@ gb_run plan "$THEM" || gb_die "The plan is blocked: its conflicts and readiness 
 h=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["hash"])' "$GBW/plan.json" 2>/dev/null) || h=
 [ -n "$h" ] || gb_die "goatbuilder wrote no plan hash."
 step "What our core will admit"
-rm -rf "$GBW/admission/review.md"
-# goatbuilder's deploy can't be told to stop at phase 10 (GB-189), and once
-# phase 10 has passed it skips an unchanged phase 10 and goes on to 11-13 on
-# the edge. So a peering whose admission already passed doesn't ask here: Deploy
-# shows a changed admission and stops for it.
-p10=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("phases",{}).get("10",{}).get("outcome",""))' "$GBW/state.json" 2>/dev/null) || p10=
-if [ "$p10" = passed ]; then
+# goatbuilder's deploy can't be told to stop at phase 10 (GB-189). Once the
+# core admits exactly what's rendered now, phase 10 changes nothing and deploy
+# carries on with 11-13. So a peering that is fully deployed under this same
+# agreement isn't asked again here: nothing new would be placed.
+phases() { python3 -c 'import json,sys; p=json.load(open(sys.argv[1])).get("phases",{}); print(" ".join(n for n in sys.argv[2:] if p.get(n,{}).get("outcome")!="passed"))' "$GBW/state.json" "$@" 2>/dev/null || echo "$*"; }
+admitted=$(sed -n 's/^ *Agreement digest: *//p' "$GBW/admission/review.md" 2>/dev/null | head -1)
+if [ -z "$(phases 10 11 12 13)" ] && [ -n "$admitted" ] && [ "$admitted" = "$FED_DIGEST" ]; then
 	show raw_plan_hash "$h"
-	summary "plan ${h:0:19}… approved; the core already admits this peering"
-	echo "::note Our core already admits ${FED_NAME:-$THEM}. Deploy checks the admission again and stops if it has changed."
+	summary "plan ${h:0:19}… approved; the core already admits this agreement"
+	echo "::note Our core already admits ${FED_NAME:-$THEM} under this agreement. Deploy places nothing new on the core."
 	exit 0
 fi
+rm -rf "$GBW/admission/review.md"
 rc=0; gb_run deploy "$THEM" --yes --approve-plan "$h" --review-in-pr || rc=$?
 if echo "$GB_OUT" | grep -q "phase 10 unchanged since it passed"; then
 	show raw_plan_hash "$h"
 	summary "plan ${h:0:19}… already admitted"
 	echo "::note The core already admits exactly this. Nothing to approve; Deploy has nothing new to place on the core."
+	exit 0
+fi
+# An earlier Deploy already placed this admission, so goatbuilder found nothing
+# to review and went on with phases 11-13. Keep what it wrote, and say so.
+if [ "$rc" -eq 0 ] && ! echo "$GB_OUT" | grep -q "GB-197"; then
+	left=$(phases 10 11 12 13)
+	[ -z "$left" ] || gb_die "Our core already had this admission, so goatbuilder went on to deploy, and stopped before phase ${left%% *} finished. Open the log, fix what it names, then run Deploy."
+	git -C "$CFG" fetch -q origin && git -C "$CFG" reset -q --hard origin/main
+	tree_to_config
+	push_config "Admit $THEM on the core (goatbuilder federate deploy, from Review)"
+	# The tree already holds what was just committed: it's still current.
+	git -C "$CFG" rev-parse HEAD >"$W/tree.commit"
+	show raw_plan_hash "$h"
+	summary "plan ${h:0:19}… approved; the core already admitted it, and phases 11-13 have run"
+	echo "::note Our core already admitted ${FED_NAME:-$THEM} from an earlier Deploy, so goatbuilder also finished phases 11 to 13. Approve below, then Deploy checks it all again (nothing restarts)."
 	exit 0
 fi
 a=$(echo "$GB_OUT" | grep -oE "approve-admission sha256:[0-9a-f]{64}" | head -1 | awk '{print $2}') || a=

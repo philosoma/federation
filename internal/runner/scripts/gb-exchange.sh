@@ -10,7 +10,18 @@ assemble
 show directory "$FED_DIRECTORY_URL/"
 show directory_entry "$FED_DIRECTORY_URL/v1/parties/$THEM"
 step "goatbuilder federate $THEM: phases 1 to 5"
-rc=0; gb_run "$THEM" --yes --confirm || rc=$?
+# A partner that published only one shared package (a pointer) gets it held
+# back until it's confirmed on the call. The last run showed its digest; running
+# Exchange again after the call places it.
+pointer=()
+[ -s "$W/pointer.digest" ] && pointer=(--place-pointer-package "$(cat "$W/pointer.digest")")
+rc=0; gb_run "$THEM" --yes --confirm "${pointer[@]}" || rc=$?
+rm -f "$W/pointer.digest"
+if pd=$(echo "$GB_OUT" | grep -oE "then pass --place-pointer-package sha256:[0-9a-f]{64}" | head -1 | awk '{print $NF}') && [ -n "$pd" ]; then
+	echo "$pd" >"$W/pointer.digest"
+	show their_package "$(groups "${pd#sha256:}")"
+	waiting "${FED_NAME:-$THEM} published one package for every partner, not one for us. On the call, read this package digest with them. If it matches theirs, run Exchange again: it takes that package."
+fi
 # goatbuilder keeps the partner package it first took and only warns when the
 # directory serves a different one. Take the new one: their key and CA are
 # checked again below, and the agreement is composed again at the next step.
@@ -19,6 +30,10 @@ if echo "$GB_OUT" | grep -q "theirs.canonical.json differs from the package"; th
 	ts=$(date -u +%Y%m%dT%H%M%S)
 	mv "$GBW/theirs.canonical.json" "$GBW/theirs.canonical.json.replaced-$ts"
 	[ -f "$GBW/agreement.json" ] && mv "$GBW/agreement.json" "$GBW/agreement.json.replaced-$ts"
+	# Their key and CA may have changed with it: unbind them, so the new ones are
+	# shown and read back on the call.
+	for f in theirs-ca.pem theirs.spiffe-bundle; do [ -f "$GBW/$f" ] && mv "$GBW/$f" "$GBW/$f.replaced-$ts"; done
+	[ -f "$GBW/keys.txt" ] && sed -i "/^$THEM=/d" "$GBW/keys.txt"
 	rc=0; gb_run "$THEM" --yes --confirm || rc=$?
 	echo "::note ${FED_NAME:-$THEM} published a new package since the last exchange. Check their key again, then run Agree again: the digest has changed."
 fi

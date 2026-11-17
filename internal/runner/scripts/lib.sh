@@ -151,8 +151,9 @@ assemble() {
 	mkdir -p "$TREE/.envrc.local.d"
 	ln -sf "$FED_SECRETS/secrets.env" "$TREE/.envrc.local.d/secrets.env"
 	echo "$TREE" >"$W/tree"
+	git -C "$CFG" rev-parse HEAD >"$W/tree.commit"
 	# shellcheck disable=SC2012
-	ls -1dt "$FED_STATE/trees/$THEM-"* 2>/dev/null | tail -n +4 | xargs -r rm -rf
+	ls -1dt "$FED_STATE/trees/$THEM-"[0-9]* 2>/dev/null | tail -n +4 | xargs -r rm -rf
 }
 
 # Our CA certificate in an assembled tree.
@@ -189,6 +190,18 @@ gb() {
 # the plan's inputs have moved and the approval no longer applies.
 use_plan_tree() {
 	TREE=$(cat "$W/tree" 2>/dev/null) && [ -d "$TREE" ] || die "Make the plan first."
+}
+# The plan's tree must still be what config main says for the peering: a fix
+# pushed after Review would otherwise be silently left out of Deploy.
+plan_tree_current() {
+	local at
+	at=$(cat "$W/tree.commit" 2>/dev/null) || return 0 # made before this check existed
+	git -C "$CFG" fetch -q origin || die "Could not fetch the config to check the plan is current."
+	if ! git -C "$CFG" diff --quiet "$at" origin/main -- ops/ansible/group_vars ops/ansible/inventory ops/goatbuilder ops/federation; then
+		echo "Changed in the config since Review:"
+		git -C "$CFG" diff --stat "$at" origin/main -- ops/ansible/group_vars ops/ansible/inventory ops/goatbuilder ops/federation | sed 's/^/  /'
+		die "The config has changed since the plan was made. Run \"Review the plan\" again, approve it, then Deploy."
+	fi
 }
 # Bring the files goatbuilder wrote in the tree back into the config, so they're
 # committed there: it renders, it never commits. Named paths only: the tree
