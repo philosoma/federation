@@ -551,3 +551,6 @@ table.acc td:last-child { color: var(--fog-2); overflow-wrap: anywhere; }
 
 .app-version { margin-top: .25em; font-size: .85em; color: var(--fog-2); }
 .took { color: var(--fog-2); font-weight: normal; }
+details.raw { margin-top: .5em; }
+details.raw > summary { cursor: pointer; color: var(--fog-2); font-size: .9em; }
+.review li.bad, .review dd.bad { color: var(--err, #c0392b); }

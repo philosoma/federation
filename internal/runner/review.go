@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -20,9 +21,97 @@ type PlanView struct {
 	Subnet    string
 	Conflicts []string
 	Owns      []string // what the peering owns on shared hosts
-	Restarts  []string
-	NotReady  []string // readiness rows that didn't pass
+	Restarts  []Restart
+	NotReady  []string // readiness rows that didn't pass and do apply
+	NotApply  []string // readiness rows goatbuilder skipped as not applicable
 	Admission string   // what our core will admit, as goatbuilder wrote it
+	Admits    *Admits  // the same, in plain words
+}
+
+// Restart is one thing Deploy starts or restarts.
+type Restart struct {
+	Phase  string
+	What   string
+	Effect string // what it means for people
+	Shared bool   // it touches more than this partner
+}
+
+// Admits is the admission in plain words, read from goatbuilder's review.
+type Admits struct {
+	Names    []string // the certificate names our core will let in
+	Writes   []string // what they may write
+	Reads    []string // what they may read, from peerings.yml (what the router enforces)
+	TheirCA  string   // in groups of four
+	Digest   string   // the agreement digest the admission is bound to
+	Restarts bool     // the core router restarts
+}
+
+var (
+	reCN     = regexp.MustCompile(`cert_common_names:\s*\["([^"]+)"\]`)
+	reCA     = regexp.MustCompile(`their CA\s+\d+ groups:\s*([0-9a-f ]+?)\s*\(`)
+	reDigest = regexp.MustCompile(`Agreement digest:\s*(sha256:[0-9a-f]{64})`)
+)
+
+// admits reads the review goatbuilder wrote. The write rule is the one named
+// fed-w-<them>; the reads are the partner's own entry in peerings.yml, which
+// is what the router enforces (the fragment's broad read rule is not).
+func (r *Runner) admits(them, review string) *Admits {
+	a := &Admits{Restarts: strings.Contains(review, "zenoh-deploy.yml")}
+	for _, m := range reCN.FindAllStringSubmatch(review, -1) {
+		a.Names = append(a.Names, m[1])
+	}
+	if m := reCA.FindStringSubmatch(review); m != nil {
+		a.TheirCA = strings.TrimSpace(m[1])
+	}
+	if m := reDigest.FindStringSubmatch(review); m != nil {
+		a.Digest = m[1]
+	}
+	if i := strings.Index(review, `id: "fed-w-`+them+`"`); i >= 0 {
+		a.Writes = quoted(review[i:], "key_exprs: [", "]")
+	}
+	files, _ := filepath.Glob(filepath.Join(r.root, "repos", "config", "ops", "ansible", "group_vars", "*_hosts", "peerings.yml"))
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		t := string(b)
+		re := regexp.MustCompile(`(?m)^\s*- sovereign: ` + regexp.QuoteMeta(them) + `\s*$`)
+		loc := re.FindStringIndex(t)
+		if loc == nil {
+			continue
+		}
+		rest := t[loc[1]:]
+		if j := regexp.MustCompile(`(?m)^\s*- sovereign:`).FindStringIndex(rest); j != nil {
+			rest = rest[:j[0]]
+		}
+		if k := strings.Index(rest, "release_key_exprs:"); k >= 0 {
+			block := rest[k+len("release_key_exprs:"):]
+			if e := strings.Index(block, "release_interest_key_exprs"); e >= 0 {
+				block = block[:e]
+			}
+			a.Reads = regexp.MustCompile(`[a-zA-Z0-9_./*-]+/\*\*`).FindAllString(block, -1)
+		}
+		break
+	}
+	return a
+}
+
+// quoted returns the quoted strings between the first open and the next close.
+func quoted(s, open, close string) []string {
+	i := strings.Index(s, open)
+	if i < 0 {
+		return nil
+	}
+	s = s[i+len(open):]
+	if j := strings.Index(s, close); j >= 0 {
+		s = s[:j]
+	}
+	var out []string
+	for _, m := range regexp.MustCompile(`"([^"]+)"`).FindAllStringSubmatch(s, -1) {
+		out = append(out, m[1])
+	}
+	return out
 }
 
 // Plan reads <work>/plan.json and the admission review, if the plan step has
@@ -59,19 +148,47 @@ func (r *Runner) Plan(them string) (*PlanView, bool) {
 		v.Owns = append(v.Owns, strings.TrimSpace(fmt.Sprintf("%s %s on %s", res.Kind, res.Name, res.On)))
 	}
 	for _, x := range raw.Restarts {
-		v.Restarts = append(v.Restarts, text(x))
+		v.Restarts = append(v.Restarts, restart(x))
 	}
 	for _, x := range raw.Readiness {
-		if o := strings.ToUpper(x.Outcome); o != "PASS" && o != "OK" && o != "" {
+		o := strings.ToUpper(x.Outcome)
+		switch {
+		case o == "PASS" || o == "OK" || o == "":
+		case o == "NOT APPLICABLE":
+			v.NotApply = append(v.NotApply, x.Check+": "+x.Detail)
+		default:
 			v.NotReady = append(v.NotReady, strings.TrimSpace(fmt.Sprintf("%s: %s %s %s", x.Check, x.Outcome, x.Code, x.Detail)))
 		}
 	}
 	if a, err := os.ReadFile(filepath.Join(r.GBWork(them), "admission", "review.md")); err == nil {
 		v.Admission = strings.TrimSpace(string(a))
+		v.Admits = r.admits(them, v.Admission)
 	} else if a, err := os.ReadFile(filepath.Join(r.GBWork(them), "admission-summary.txt")); err == nil {
 		v.Admission = strings.TrimSpace(string(a))
 	}
 	return v, true
+}
+
+// restart puts one of the plan's restarts in plain words.
+func restart(x any) Restart {
+	m, ok := x.(map[string]any)
+	if !ok {
+		return Restart{What: text(x)}
+	}
+	rs := Restart{What: text(m["what"])}
+	if n, ok := m["phase"].(float64); ok {
+		rs.Phase = fmt.Sprintf("%d", int(n))
+	}
+	switch {
+	case strings.Contains(rs.What, "core router"):
+		rs.Shared = true
+		rs.Effect = "Everything connected to our core drops for a few seconds and reconnects, other partners' links included."
+	case strings.Contains(text(m["required"]), "depends"):
+		rs.Effect = "Only this partner, and only if we send them anything."
+	default:
+		rs.Effect = "Only this partner's link."
+	}
+	return rs
 }
 
 // text flattens a JSON value goatbuilder may write as a string or an object.

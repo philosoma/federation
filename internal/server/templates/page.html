@@ -143,7 +143,7 @@
 </section>
 {{else}}
 <ol class="steps">
-{{range $.Rows}}
+{{range $r := $.Rows}}
   <li class="step s-{{if .Status}}{{.Status}}{{else}}idle{{end}}{{if .Current}} is-current{{end}}{{if .Locked}} is-locked{{end}}{{if .Done}} is-done{{end}}" id="{{.ID}}" data-phase="{{.ID}}">
     <div class="step-rail"><span class="step-dot">{{if .Done}}✓{{else}}{{.Index}}{{end}}</span></div>
     <div class="step-main">
@@ -184,19 +184,33 @@
         {{if .Outputs}}
         <dl class="outputs">{{range .Outputs}}<div><dt>{{label .Key}}</dt><dd>{{if isURL .Value}}<a href="{{.Value}}" target="_blank" rel="noopener">{{.Value}} ↗</a>{{else}}<code>{{.Value}}</code>{{end}}</dd></div>{{end}}</dl>
         {{end}}
-        {{with .Plan}}
+        {{with .Plan}}{{$row := $r}}
         <div class="review">
           <section><h4>The plan</h4>
             <dl class="outputs">
-              <div><dt>Conflicts</dt><dd>{{if .Conflicts}}<ul class="plain bad">{{range .Conflicts}}<li>{{.}}</li>{{end}}</ul>{{else}}none{{end}}</dd></div>
-              {{if .NotReady}}<div><dt>Not ready</dt><dd><ul class="plain bad">{{range .NotReady}}<li>{{.}}</li>{{end}}</ul></dd></div>{{end}}
+              <div><dt>Conflicts</dt><dd>{{if .Conflicts}}<ul class="plain bad">{{range .Conflicts}}<li>{{.}}</li>{{end}}</ul>{{else}}none ✓{{end}}</dd></div>
+              <div><dt>Blocking</dt><dd>{{if .NotReady}}<ul class="plain bad">{{range .NotReady}}<li>{{.}}</li>{{end}}</ul>{{else}}nothing ✓{{end}}</dd></div>
               {{with .Transport}}<div><dt>Transport</dt><dd>{{.}}</dd></div>{{end}}
               {{with .Subnet}}<div><dt>Link subnet</dt><dd><code>{{.}}</code></dd></div>{{end}}
-              <div><dt>This peering owns</dt><dd><ul class="plain">{{range .Owns}}<li>{{.}}</li>{{else}}<li>nothing listed</li>{{end}}</ul></dd></div>
-              <div><dt>Restarts</dt><dd><ul class="plain">{{range .Restarts}}<li>{{.}}</li>{{else}}<li>none listed</li>{{end}}</ul></dd></div>
+              <div><dt>Deploy will</dt><dd><ul class="plain">{{range .Restarts}}<li{{if .Shared}} class="bad"{{end}}>{{if .Phase}}Phase {{.Phase}}: {{end}}{{.What}}. {{.Effect}}</li>{{else}}<li>none listed</li>{{end}}</ul></dd></div>
             </dl>
+            {{if or .NotApply .Owns}}<details class="raw"><summary>More detail</summary>
+              <dl class="outputs">
+              {{if .NotApply}}<div><dt>Skipped, not applicable</dt><dd><ul class="plain">{{range .NotApply}}<li>{{.}}</li>{{end}}</ul></dd></div>{{end}}
+              <div><dt>This peering owns</dt><dd><ul class="plain">{{range .Owns}}<li>{{.}}</li>{{else}}<li>nothing listed</li>{{end}}</ul></dd></div>
+              </dl></details>{{end}}
           </section>
-          {{with .Admission}}<section><h4>What our core will admit</h4><pre class="admission">{{.}}</pre></section>{{end}}
+          {{with .Admits}}<section><h4>What our core will admit</h4>
+            <dl class="outputs">
+              <div><dt>New on our core</dt><dd><ul class="plain">{{range .Names}}<li><code>{{.}}</code></li>{{else}}<li class="bad">no names found: read the raw admission</li>{{end}}</ul></dd></div>
+              <div><dt>They may write</dt><dd>{{range .Writes}}<code>{{.}}</code> {{else}}nothing{{end}}</dd></div>
+              <div><dt>They may read</dt><dd>{{range .Reads}}<code>{{.}}</code> {{else}}<span class="bad">nothing listed for them in peerings.yml</span>{{end}}</dd></div>
+              <div><dt>Their CA</dt><dd><code>{{.TheirCA}}</code> {{if $row.CAMatch}}<span class="badge ok">matches Exchange</span>{{else}}<span class="badge err">doesn't match Exchange</span>{{end}}</dd></div>
+              <div><dt>Agreement</dt><dd><code>{{.Digest}}</code> {{if $row.DigestMatch}}<span class="badge ok">matches Agree</span>{{else}}<span class="badge err">doesn't match Agree</span>{{end}}</dd></div>
+              {{if .Restarts}}<div><dt>Restarts</dt><dd class="bad">Deploy restarts our core router: everything on it drops for a few seconds.</dd></div>{{end}}
+            </dl>
+          </section>{{end}}
+          {{with .Admission}}<details class="raw"><summary>Raw admission, as goatbuilder wrote it</summary><pre class="admission">{{.}}</pre></details>{{end}}
         </div>
         {{end}}
         {{with .Acc}}

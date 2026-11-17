@@ -223,6 +223,7 @@ type row struct {
 	ConfirmText              string // a confirm dialog before running
 	Checks                   []checkRow
 	Plan                     *runner.PlanView
+	CAMatch, DigestMatch     bool // the admission names the CA and agreement confirmed with them
 	Acc                      *runner.AcceptanceView
 	Explain                  string
 }
@@ -376,6 +377,15 @@ func (s *server) rows(p *store.Peering, busy string) (rows []row, done, total in
 		if ph.ID == "g4" && run.Status != "" && run.Status != store.StatusRunning && run.Status != store.StatusFailed {
 			if pv, ok := s.run.Plan(p.Them); ok {
 				rw.Plan = pv
+				// Match the admission against what was confirmed with them.
+				if a := pv.Admits; a != nil {
+					if g2 := p.Runs["g2"]; g2 != nil && a.TheirCA != "" {
+						rw.CAMatch = strings.ReplaceAll(g2.Outputs["their_ca"], " ", "") == strings.ReplaceAll(a.TheirCA, " ", "")
+					}
+					if g3 := p.Runs["g3"]; g3 != nil && a.Digest != "" {
+						rw.DigestMatch = g3.Outputs["raw_digest"] == a.Digest
+					}
+				}
 			}
 		}
 		if ph.ID == "g6" && run.Status != "" && run.Status != store.StatusRunning {
