@@ -23,9 +23,18 @@ h=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["hash"])' "$
 [ -n "$h" ] || gb_die "goatbuilder wrote no plan hash."
 step "What our core will admit"
 rm -rf "$GBW/admission/review.md"
-# Stop at phase 10. Once a peering is deployed, goatbuilder skips an unchanged
-# phase 10 and would otherwise go on to phases 11 and up on the edge.
-rc=0; gb_run deploy "$THEM" --yes --approve-plan "$h" --review-in-pr --to 10 || rc=$?
+# goatbuilder's deploy can't be told to stop at phase 10 (GB-189), and once
+# phase 10 has passed it skips an unchanged phase 10 and goes on to 11-13 on
+# the edge. So a peering whose admission already passed doesn't ask here: Deploy
+# shows a changed admission and stops for it.
+p10=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("phases",{}).get("10",{}).get("outcome",""))' "$GBW/state.json" 2>/dev/null) || p10=
+if [ "$p10" = passed ]; then
+	show raw_plan_hash "$h"
+	summary "plan ${h:0:19}… approved; the core already admits this peering"
+	echo "::note Our core already admits ${FED_NAME:-$THEM}. Deploy checks the admission again and stops if it has changed."
+	exit 0
+fi
+rc=0; gb_run deploy "$THEM" --yes --approve-plan "$h" --review-in-pr || rc=$?
 if echo "$GB_OUT" | grep -q "phase 10 unchanged since it passed"; then
 	show raw_plan_hash "$h"
 	summary "plan ${h:0:19}… already admitted"
