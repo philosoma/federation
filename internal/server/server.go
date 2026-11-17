@@ -552,9 +552,9 @@ func (s *server) linkRow(l runner.LinkStatus, records map[string]store.Peering) 
 	if l.ListenPort != "" {
 		row.Tunnel += " · our edge listens on udp/" + l.ListenPort
 	}
-	row.Link = orDash(l.Address)
+	row.Link = "not on the interface yet"
 	if l.Address != "" {
-		row.Link += " (ours) · zenoh tcp/7448"
+		row.Link = l.Address + " (ours) · zenoh tcp/7448"
 	}
 	switch {
 	case l.PeerEndpoint != "":
