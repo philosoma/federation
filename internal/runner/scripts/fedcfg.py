@@ -34,6 +34,14 @@ def q(s):
     return '"' + s + '"'
 
 
+def plain(s):
+    """A key expression as goatbuilder's admission writes it back: plain when
+    YAML reads it as the same string, quoted otherwise. Admission rewrites
+    peerings.yml in this style, and a byte difference makes phase 10's dry
+    run refuse the tree as edited after assembly (GB-064)."""
+    return s if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9/_.*-]*", s) else q(s)
+
+
 def offered_sets(repo):
     """The release sets we offer, from [data] release in our federation.toml
     (release/<set>/**), so a new partner reads every set we offer."""
@@ -116,7 +124,7 @@ def gb_reads(a):
     m = re.search(r"^(\s*)- sovereign:", sp, re.M)
     i = m.group(1) if m else "  "
     def items(xs):
-        return "".join(f"{i}  - {q(x)}\n" for x in xs)
+        return "".join(f"{i}  - {plain(x)}\n" for x in xs)
     sp = sp.rstrip("\n") + (
         f"\n{i}- sovereign: {them}\n"
         f"{i}  cn: fed.{them}.{us}.01\n"
