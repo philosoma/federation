@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the image, versioned after the goatbuilder it carries: goatbuilder
-# 0.7.3 gives app version 0.7.3-<commit>, tagged federation:0.7.3 and
-# federation:0.7.3-<commit>. The page shows the version on Status.
+# 0.8.0 gives app version 0.8.0-<commit>, tagged federation:0.8.0 and
+# federation:0.8.0-<commit>. The page shows the version on Status.
 set -euo pipefail
 cd "$(dirname "$0")"
 gb=$(sed -n 's|^ARG GOATCORE_TAG=goatbuilder/v||p' Dockerfile)

@@ -4,7 +4,7 @@
 # plus our patches), Ansible
 # with its collections, the AWS SSM plugin, git, ssh and the docker client.
 #
-#   ./build.sh   (versions the app after goatbuilder: 0.7.3-<commit>)
+#   ./build.sh   (versions the app after goatbuilder: 0.8.0-<commit>)
 
 FROM golang:1.26-trixie AS app
 ARG VERSION=dev
@@ -15,8 +15,8 @@ COPY internal ./internal
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$VERSION" -o /out/federation ./cmd/federation
 
 FROM rust:1-trixie AS goatbuilder
-ARG GOATCORE_TAG=goatbuilder/v0.7.3
-ARG GOATCORE_COMMIT=939896266296a53073d51030838259a0286d1913
+ARG GOATCORE_TAG=goatbuilder/v0.8.0
+ARG GOATCORE_COMMIT=fbee3eb60058d7e44111a17e060cc564ef95968e
 COPY third_party/goatcore/patches /patches
 RUN git clone -q --depth 1 --branch "$GOATCORE_TAG" https://github.com/USAREUR-AF/goatcore.git /gc \
     && cd /gc && [ "$(git rev-parse HEAD)" = "$GOATCORE_COMMIT" ] \

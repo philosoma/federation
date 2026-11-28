@@ -2,7 +2,7 @@
 
 > **Early and rough.** One goatnet (EFDI UK) built this to federate with partner
 > nations. It was rebuilt on 2026-11-12 around `goatbuilder federate`
-> (goatbuilder 0.5.1, now built from 0.7.3), and that path has not yet completed a peering between two
+> (goatbuilder 0.5.1, now built from 0.8.0), and that path has not yet completed a peering between two
 > standing environments. Read the scripts before you trust them. Issues and
 > fixes are welcome.
 
@@ -119,8 +119,8 @@ go test ./...
 ./build.sh
 ```
 
-The app is versioned after the goatbuilder it carries: goatbuilder 0.7.3 gives
-version `0.7.3-<commit>`, tagged `federation:0.7.3` and `federation:0.7.3-<commit>`.
+The app is versioned after the goatbuilder it carries: goatbuilder 0.8.0 gives
+version `0.8.0-<commit>`, tagged `federation:0.8.0` and `federation:0.8.0-<commit>`.
 Status shows the running version.
 
 The image builds goatbuilder from goatcore's release tag (the commit is pinned)
@@ -204,10 +204,10 @@ The partner must do the same on their side.
 - Backout is offered (survey first), but goatbuilder has not run it on real
   hosts.
 - goatbuilder 0.6.0 and later keep one directory package per partner, which needs saltlick v0.5.0 or later; on an older directory phase 5 stops for the package to be confirmed.
-- goatbuilder 0.5.1 to 0.7.3 render a they-listen peering's `federation.toml` without
+- goatbuilder 0.5.1 to 0.8.0 render a they-listen peering's `federation.toml` without
   `endpoint`, which its own phase 3 refuses. The app hands phase 3 a copy with a
   placeholder until that is fixed upstream.
-- goatbuilder 0.5.1 to 0.7.3 can't find the core router's deploy play when one group
+- goatbuilder 0.5.1 to 0.8.0 can't find the core router's deploy play when one group
   configures every component (an all-in-one core), and refuses the admission
   (GB-236). The image carries a patch until that is fixed upstream.
 - goatbuilder won't deploy while it can't compare link subnets with every other
