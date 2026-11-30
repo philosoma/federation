@@ -46,7 +46,9 @@ export GIT_TERMINAL_PROMPT=0
 export ANSIBLE_STDOUT_CALLBACK=default ANSIBLE_FORCE_COLOR=0 ANSIBLE_NOCOLOR=1
 export ANSIBLE_SSH_RETRIES=5 ANSIBLE_HOST_KEY_CHECKING=False
 export GOAT_SECRET_STORE=env-file GOAT_AWS_MODE=profile
-export AWS_SHARED_CREDENTIALS_FILE=$FED_SECRETS/aws-credentials AWS_DEFAULT_REGION=eu-west-2
+# The forwarder's AWS region (its SSM sessions and staging bucket). Set per site
+# by the role (federation_aws_region); an account may allow only some regions.
+export AWS_SHARED_CREDENTIALS_FILE=$FED_SECRETS/aws-credentials AWS_DEFAULT_REGION=${FED_AWS_REGION:-eu-west-2}
 
 # step: a named stage of the phase. The page shows "N of STEPS" from these;
 # each script sets STEPS to the number it expects.

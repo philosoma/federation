@@ -75,7 +75,8 @@ on the core; the app writes these reads before the plan.
 - If partners can't accept inbound traffic and neither can your edge: a peering
   forwarder (ADR 1218), its group in `inventory/peering-edges.ini` (goatbuilder
   passes only that inventory), and a limited IAM user for it
-  (`FEDERATION_AWS_ACCESS_KEY_ID` / `FEDERATION_AWS_SECRET_ACCESS_KEY` at deploy).
+  (`FEDERATION_AWS_ACCESS_KEY_ID` / `FEDERATION_AWS_SECRET_ACCESS_KEY` at deploy),
+  in the region `federation_aws_region` names (default `eu-west-2`).
 
 In the config overlay:
 

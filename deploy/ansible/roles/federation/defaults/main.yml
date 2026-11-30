@@ -58,6 +58,8 @@ federation_deploy_env:
 # A limited AWS user for the forwarder (SSM). Empty: the forwarder step fails with a reason.
 federation_aws_access_key_id: "{{ lookup('env', 'FEDERATION_AWS_ACCESS_KEY_ID') }}"
 federation_aws_secret_access_key: "{{ lookup('env', 'FEDERATION_AWS_SECRET_ACCESS_KEY') }}"
+# The region the forwarder lives in (its SSM sessions and staging bucket).
+federation_aws_region: eu-west-2
 
 federation_traefik_cert_resolver: "{{ portal_traefik_cert_resolver | default('le') }}"
 federation_traefik_mesh_only_middleware: "{{ portal_traefik_mesh_only_middleware | default('mesh-only-allowlist@file') }}"

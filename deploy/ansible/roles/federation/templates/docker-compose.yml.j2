@@ -40,6 +40,7 @@ services:
       FED_CORE_USER: "{{ federation_core_user }}"
       FED_PUBLIC_NAME: "{{ federation_public_name }}"
       FED_FIPS_WAIVER: "{{ federation_fips_waiver }}"
+      FED_AWS_REGION: "{{ federation_aws_region }}"
     healthcheck:
       test: ["CMD", "/app/federation", "-healthcheck", "-listen", ":8090"]
       interval: 30s
