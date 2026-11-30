@@ -2,7 +2,7 @@
 
 > **Early and rough.** One goatnet (EFDI UK) built this to federate with partner
 > nations. It was rebuilt on 2026-11-12 around `goatbuilder federate`
-> (goatbuilder 0.5.1, now built from 0.8.0), and that path has not yet completed a peering between two
+> (goatbuilder 0.5.1, now built from 0.9.0), and that path has not yet completed a peering between two
 > standing environments. Read the scripts before you trust them. Issues and
 > fixes are welcome.
 
@@ -119,13 +119,13 @@ go test ./...
 ./build.sh
 ```
 
-The app is versioned after the goatbuilder it carries: goatbuilder 0.8.0 gives
-version `0.8.0-<commit>`, tagged `federation:0.8.0` and `federation:0.8.0-<commit>`.
+The app is versioned after the goatbuilder it carries: goatbuilder 0.9.0 gives
+version `0.9.0-<commit>`, tagged `federation:0.9.0` and `federation:0.9.0-<commit>`.
 Status shows the running version.
 
 The image builds goatbuilder from goatcore's release tag (the commit is pinned)
-with the patches in `third_party/goatcore/patches`: fixes found while federating
-that are not in a release yet. Push it to your registry and pin its digest in
+with any patches in `third_party/goatcore/patches`: fixes found while federating
+that are not in a release yet (none with 0.9.0). Push it to your registry and pin its digest in
 `federation_image`. Copy `deploy/ansible/federation.yml` and
 `deploy/ansible/roles/federation` into your overlay's `ops/ansible`, then from
 an assembled tree:
@@ -203,13 +203,13 @@ The partner must do the same on their side.
   need `mint-peering-leaves.sh --rotate`, which the page does not run.
 - Backout is offered (survey first), but goatbuilder has not run it on real
   hosts.
+- goatbuilder 0.9.0 and later hold a partner's new package (one signed by the key
+  already bound) until its digest is compared on the call. Exchange shows the
+  digest; running Exchange again takes it, and Agree must then be run again.
 - goatbuilder 0.6.0 and later keep one directory package per partner, which needs saltlick v0.5.0 or later; on an older directory phase 5 stops for the package to be confirmed.
-- goatbuilder 0.5.1 to 0.8.0 render a they-listen peering's `federation.toml` without
+- goatbuilder 0.5.1 to 0.9.0 render a they-listen peering's `federation.toml` without
   `endpoint`, which its own phase 3 refuses. The app hands phase 3 a copy with a
   placeholder until that is fixed upstream.
-- goatbuilder 0.5.1 to 0.8.0 can't find the core router's deploy play when one group
-  configures every component (an all-in-one core), and refuses the admission
-  (GB-236). The image carries a patch until that is fixed upstream.
 - goatbuilder won't deploy while it can't compare link subnets with every other
   peering on the edge (GB-188), and reads each from an `agreement.json` in that
   peering's work directory. For a peering with none, the app writes a

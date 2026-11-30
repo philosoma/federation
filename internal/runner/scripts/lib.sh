@@ -169,7 +169,7 @@ GBW=$FED_STATE/gb/$THEM
 gb() {
 	mkdir -p "$GBW"
 	seed_carrier_keys
-	# goatbuilder 0.5.1 to 0.8.0 render a they-listen peering's federation.toml without
+	# goatbuilder 0.5.1 to 0.9.0 render a they-listen peering's federation.toml without
 	# `endpoint`, and its own phase 3 then refuses the file ("missing field
 	# endpoint"). Nobody dials us on such a link, so give phase 3 a copy with a
 	# placeholder. A we-listen peering's file has the real address.

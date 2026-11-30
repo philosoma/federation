@@ -39,6 +39,7 @@ if [ -n "$d" ]; then
 	summary "agreement ${d:0:19}…${exp:+, ends $exp}"
 	exit 0
 fi
-echo "$GB_OUT" | grep -q "GB-191" && gb_die "Their key or CA fingerprint doesn't match the package they published. Check both with ${FED_NAME:-$THEM}, then run the exchange step again."
+echo "$GB_OUT" | grep -q "accept-partner-package" && gb_die "${FED_NAME:-$THEM} published a new package since the exchange. Run Exchange again to compare its digest with them, then run Agree."
+echo "$GB_OUT" | grep -q "GB-191" && gb_die "Their package doesn't match what was confirmed: their key or CA fingerprint differs from it, or it isn't the package confirmed at the exchange. Check with ${FED_NAME:-$THEM}, then run the exchange step again."
 echo "$GB_OUT" | grep -q "GB-193" && gb_die "Their key doesn't verify their package. Check it with ${FED_NAME:-$THEM} and run the exchange step again."
 gb_die "goatbuilder stopped without an agreement (exit $rc). The log names the phase and what to fix."

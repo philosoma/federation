@@ -988,6 +988,10 @@ func outputLabel(k string) string {
 		return "Directory"
 	case "directory_entry":
 		return "Their entry on the directory"
+	case "their_new_package":
+		return "Their new package's digest (compare it with them on the call)"
+	case "what_changed":
+		return "What changed in their package"
 	}
 	s := strings.ReplaceAll(k, "_", " ")
 	return strings.ToUpper(s[:1]) + s[1:]

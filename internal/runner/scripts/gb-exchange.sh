@@ -15,27 +15,27 @@ step "goatbuilder federate $THEM: phases 1 to 5"
 # Exchange again after the call places it.
 pointer=()
 [ -s "$W/pointer.digest" ] && pointer=(--place-pointer-package "$(cat "$W/pointer.digest")")
-rc=0; gb_run "$THEM" --yes --confirm "${pointer[@]}" || rc=$?
-rm -f "$W/pointer.digest"
+# A new package from them, signed by the key already bound (goatbuilder 0.9 and
+# later): phase 5 holds it back until its digest is compared on the call. The
+# last run showed that digest; running Exchange again places it. Stop at
+# phase 5: with their keys unchanged goatbuilder would otherwise go on to 6.
+accept=()
+[ -s "$W/partner-package.digest" ] && accept=(--accept-partner-package "$(cat "$W/partner-package.digest")" --to 5)
+rc=0; gb_run "$THEM" --yes --confirm "${pointer[@]}" "${accept[@]}" || rc=$?
+rm -f "$W/pointer.digest" "$W/partner-package.digest"
 if pd=$(echo "$GB_OUT" | grep -oE "then pass --place-pointer-package sha256:[0-9a-f]{64}" | head -1 | awk '{print $NF}') && [ -n "$pd" ]; then
 	echo "$pd" >"$W/pointer.digest"
 	show their_package "$(groups "${pd#sha256:}")"
 	waiting "${FED_NAME:-$THEM} published one package for every partner, not one for us. On the call, read this package digest with them. If it matches theirs, run Exchange again: it takes that package."
 fi
-# goatbuilder keeps the partner package it first took and only warns when the
-# directory serves a different one. Take the new one: their key and CA are
-# checked again below, and the agreement is composed again at the next step.
-if echo "$GB_OUT" | grep -q "theirs.canonical.json differs from the package"; then
-	echo "${FED_NAME:-$THEM} published a new package: taking it. The agreement is composed again at the next step."
-	ts=$(date -u +%Y%m%dT%H%M%S)
-	mv "$GBW/theirs.canonical.json" "$GBW/theirs.canonical.json.replaced-$ts"
-	[ -f "$GBW/agreement.json" ] && mv "$GBW/agreement.json" "$GBW/agreement.json.replaced-$ts"
-	# Their key and CA may have changed with it: unbind them, so the new ones are
-	# shown and read back on the call.
-	for f in theirs-ca.pem theirs.spiffe-bundle; do [ -f "$GBW/$f" ] && mv "$GBW/$f" "$GBW/$f.replaced-$ts"; done
-	[ -f "$GBW/keys.txt" ] && sed -i "/^$THEM=/d" "$GBW/keys.txt"
-	rc=0; gb_run "$THEM" --yes --confirm || rc=$?
-	echo "::note ${FED_NAME:-$THEM} published a new package since the last exchange. Check their key again, then run Agree again: the digest has changed."
+# They published a new package since the last exchange. goatbuilder keeps the
+# one it has until a person compares the new one's digest on the call.
+if nd=$(echo "$GB_OUT" | grep -oE "then pass --accept-partner-package (sha256:)?[0-9a-f]{64}" | head -1 | awk '{print $NF}') && [ -n "$nd" ]; then
+	echo "$nd" >"$W/partner-package.digest"
+	show their_new_package "$(groups "${nd#sha256:}")"
+	changed=$(echo "$GB_OUT" | sed -n 's/^ *changed: *//p' | head -1)
+	[ -n "$changed" ] && show what_changed "$changed"
+	waiting "${FED_NAME:-$THEM} published a new package. On the call, read this package digest with them. If it matches theirs, run Exchange again: it takes the new package, and Agree must then be run again."
 fi
 # Phase 2 may have made this peering's carrier keys: keep them in the config.
 save_carrier_keys
@@ -61,6 +61,23 @@ if echo "$GB_OUT" | grep -q "GB-192"; then
 	show raw_their_ca "$their_ca"
 	if echo "$GB_OUT" | grep -qE '^ +FAIL '; then echo "::note The compatibility report has a FAIL row: read it in the log before you confirm anything."; fi
 	summary "packages exchanged; codes confirmed on the call"
+	exit 0
+fi
+# Their new package was taken and their key and CA are the ones already
+# confirmed: show them again for the tick, and run Agree again.
+if [ ${#accept[@]} -gt 0 ] && [ "$rc" -eq 0 ]; then
+	their_ca=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["identity"]["ca_fingerprint"])' "$GBW/theirs.canonical.json" 2>/dev/null) || their_ca=
+	# The keyring names them by the sovereign id in their package, which may
+	# differ from this peering's name.
+	their_id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["sovereign_id"])' "$GBW/theirs.canonical.json" 2>/dev/null) || their_id=
+	their_key=
+	[ -n "$their_id" ] && their_key=$(sed -n "s/^$their_id=//p" "$GBW/keys.txt" 2>/dev/null | tail -1)
+	[ -n "$their_ca" ] && [ -n "$their_key" ] || gb_die "goatbuilder took their new package but their key or CA can't be read back. Open the log."
+	show their_key "$(groups "$their_key")" && show raw_their_key "$their_key"
+	show their_ca "$(groups "${their_ca#sha256:}")"
+	show raw_their_ca "$their_ca"
+	echo "::note Their new package is in place with the same key and CA as before. Run Agree again: the agreement changes with it."
+	summary "their new package taken; key and CA unchanged"
 	exit 0
 fi
 if echo "$GB_OUT" | grep -qE "no entry for|HTTP 404"; then waiting "Our package is published. ${FED_NAME:-$THEM}'s isn't on the directory yet: ask them to run their exchange, then run this again."; fi

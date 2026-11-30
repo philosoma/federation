@@ -1,10 +1,10 @@
 # syntax=docker/dockerfile:1.7
 # Federation runs goatbuilder federate from the core host, so the image carries
 # what an operator's machine would: goatbuilder (built from the release tag,
-# plus our patches), Ansible
+# plus any patches of ours), Ansible
 # with its collections, the AWS SSM plugin, git, ssh and the docker client.
 #
-#   ./build.sh   (versions the app after goatbuilder: 0.8.0-<commit>)
+#   ./build.sh   (versions the app after goatbuilder: 0.9.0-<commit>)
 
 FROM golang:1.26-trixie AS app
 ARG VERSION=dev
@@ -15,12 +15,12 @@ COPY internal ./internal
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$VERSION" -o /out/federation ./cmd/federation
 
 FROM rust:1-trixie AS goatbuilder
-ARG GOATCORE_TAG=goatbuilder/v0.8.0
-ARG GOATCORE_COMMIT=fbee3eb60058d7e44111a17e060cc564ef95968e
+ARG GOATCORE_TAG=goatbuilder/v0.9.0
+ARG GOATCORE_COMMIT=4f2cf1392a47c0c69e3529bad6d417195c21996e
 COPY third_party/goatcore/patches /patches
 RUN git clone -q --depth 1 --branch "$GOATCORE_TAG" https://github.com/USAREUR-AF/goatcore.git /gc \
     && cd /gc && [ "$(git rev-parse HEAD)" = "$GOATCORE_COMMIT" ] \
-    && git apply --verbose /patches/*.patch \
+    && for p in /patches/*.patch; do [ -e "$p" ] || continue; git apply --verbose "$p" || exit 1; done \
     && cd crates && cargo build --release --locked -p goatbuilder \
     && install -D target/release/goatbuilder /out/goatbuilder
 
@@ -46,9 +46,8 @@ COPY --from=dockercli /usr/local/bin/docker /usr/local/bin/docker
 # Preflight requires compose (the edge role deploys with `docker compose`).
 COPY --from=dockercli /usr/local/libexec/docker/cli-plugins/docker-compose /usr/libexec/docker/cli-plugins/docker-compose
 # goatbuilder federate does the federation. Built from goatcore's release tag
-# (the commit is pinned) with the patches in third_party/goatcore/patches:
-# fixes found federating that are not in a release yet. Go back to the
-# released binary when they are.
+# (the commit is pinned) with any patches in third_party/goatcore/patches:
+# fixes found federating that are not in a release yet (none with 0.9.0).
 COPY --from=goatbuilder /out/goatbuilder /usr/local/bin/goatbuilder
 RUN goatbuilder --version
 COPY --from=app /out/federation /app/federation
