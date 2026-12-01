@@ -100,11 +100,11 @@
     <summary><span class="kicker">What we accept</span> <span class="send-sum">{{.Summary}}</span>{{if .Applying}} <span class="badge info">Applying…</span>{{end}}{{if .Failed}} <span class="badge err">Last change failed</span>{{end}}</summary>
     <form class="send-form" method="post" action="/accept" data-name="{{.Name}}"{{if .Applying}} data-applying{{end}}>
       <input type="hidden" name="n" value="{{.Them}}">
-      <p class="hint">What {{.Name}} sends us arrives under from/{{.Them}}/…. A ticked topic is also copied into {{.Name}}'s own slot on our core, <code>{{.Slot}}</code>, so our apps see it like a local publisher.</p>
+      {{if .Topics}}<p class="hint">Ticked topics are copied into {{.Name}}'s slot on our core, <code>{{.Slot}}</code>.</p>{{end}}
       <fieldset{{if or .Applying .Busy}} disabled{{end}}>
         <legend class="visually-hidden">Topics accepted from {{.Name}}</legend>
         {{range .Topics}}<label class="topic"><input type="checkbox" name="topic" value="{{.ID}}"{{if .On}} checked{{end}}><span>{{.Name}}{{with .Detail}}<small>{{.}}</small>{{end}}</span></label>
-        {{else}}<p class="hint">Nothing has arrived from {{.Name}} in the last check. A topic shows here once a sample of it arrives.</p>{{end}}
+        {{else}}<p class="hint">Nothing arriving from {{.Name}}.</p>{{end}}
       </fieldset>
       <div class="send-foot">
         {{if .Applying}}<span class="badge info">Applying…</span>
