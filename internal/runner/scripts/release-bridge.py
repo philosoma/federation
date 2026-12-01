@@ -13,15 +13,23 @@ partner the topic is sent to. The key keeps everything after its first segment
 
     916c.../turret/cots/v1  ->  release/REL-ALL/can/turret/cots/v1
 
+Inbound, the other way: a partner's release reaches our core as
+from/<them>/<set>/<us>/<app>/... What is listed under "accept" is copied into a
+pseudo-slot per partner, md5("fed:<them>") in hex, so anything that reads
+slot-shaped keys sees it like a local publisher:
+
+    from/gbr/REL-ALL/gbr2/turret/cots/v1  ->  <md5 of fed:gbr>/turret/cots/v1
+
 What is listed under "send" is a release decision. Federation's Status page
 edits it, one checkbox per partner and topic, and commits it to the config.
 
 Config (JSON):
   {"rest": "http://127.0.0.1:8000", "set": "REL-ALL",
    "topics": [{"id": "turret", "name": "Sentry turret", "src": ["<slot>/turret/cots", ...]}],
-   "send": {"can": ["turret"], "est": []}}
+   "send": {"can": ["turret"], "est": []},
+   "us": "gbr", "accept": {"can": ["REL-ALL/turret"]}}
 """
-import base64, json, re, sys, threading, time, urllib.request
+import base64, hashlib, json, re, sys, threading, time, urllib.request
 
 CFG = json.load(open(sys.argv[1]))
 REST = CFG.get("rest", "http://127.0.0.1:8000").rstrip("/")
@@ -72,6 +80,11 @@ def relay(src, dsts):
             time.sleep(5)
 
 
+def pseudo_slot(them):
+    """The slot a partner's accepted data is put under on our core."""
+    return hashlib.md5(f"fed:{them}".encode()).hexdigest()
+
+
 def routes():
     """src prefix -> the partner prefixes it is copied to."""
     out = {}
@@ -86,6 +99,18 @@ def routes():
                 src = src.strip("/")
                 rest = src.split("/", 1)[1] if "/" in src else src
                 out.setdefault(src, []).append(f"release/{SET}/{them}/{rest}")
+    # Accepted from a partner: its release to us, into its pseudo-slot.
+    us = CFG.get("us", "")
+    for them, items in sorted(CFG.get("accept", {}).items()):
+        if not NAME.match(them):
+            sys.exit(f"bad partner code {them!r}")
+        if items and not NAME.match(us):
+            sys.exit("accepting needs our sovereign id (\"us\") in the release file")
+        for item in items:
+            set_, app = (item.split("/", 1) + [""])[:2]
+            if not NAME.match(set_) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", app):
+                sys.exit(f"{them}: bad accepted topic {item!r}")
+            out.setdefault(f"from/{them}/{set_}/{us}/{app}", []).append(f"{pseudo_slot(them)}/{app}")
     # The older layout: one list of src -> dst, shared by every partner.
     for m in CFG.get("map", []):
         out.setdefault(m["src"].rstrip("/"), []).append(m["dst"].rstrip("/"))

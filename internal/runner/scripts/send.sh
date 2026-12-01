@@ -59,12 +59,5 @@ PY
 echo "$THEM: $summary"
 push_config "Release: send ${FED_NAME:-$THEM} ${summary#* -> }"
 
-step "Installing the release bridge on the core"
-scp -q "$FED_SCRIPTS/release-bridge.py" "$FED_SCRIPTS/release-bridge.service" "$RF" "$CORE:/tmp/" || die "Couldn't copy the release bridge to the core."
-ssh_core "sudo -n sh -c 'set -e; install -d -m0755 /opt/release-bridge /etc/release-bridge; install -m0755 /tmp/release-bridge.py /opt/release-bridge/release-bridge.py; install -m0644 /tmp/$(basename "$RF") /etc/release-bridge/release-bridge.json; if ! cmp -s /tmp/release-bridge.service /etc/systemd/system/release-bridge.service; then install -m0644 /tmp/release-bridge.service /etc/systemd/system/; systemctl daemon-reload; systemctl enable -q release-bridge; fi; rm -f /tmp/release-bridge.py /tmp/release-bridge.service /tmp/$(basename "$RF")'" \
-	|| die "Couldn't install the release bridge on the core."
-
-step "Restarting the release bridge"
-ssh_core "sudo -n systemctl restart release-bridge && sleep 4 && systemctl is-active release-bridge && sudo -n journalctl -u release-bridge --since '-10s' --no-pager -o cat | tail -20" \
-	|| die "The release bridge didn't start. Open the log."
+install_release_bridge "$RF"
 show sending "${summary#* -> }"

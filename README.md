@@ -51,6 +51,23 @@ release file with the exact keys listed (never a prefix), so a key its app
 publishes later, such as its commands, isn't sent until it's ticked too. With
 no release file, the first save starts one.
 
+## Choosing what we accept from each partner
+
+What a partner releases to us arrives on our core under
+`from/<them>/<set>/<us>/<app>/…`, readable there but outside the slot layout our
+apps read. Each partner's card has a **What we accept** box with one checkbox
+per app seen arriving from them (the status check listens to `from/**` for a few
+seconds each minute, so a topic shows once a sample of it arrives). Ticking one
+has the release bridge copy it into that partner's own pseudo-slot on our core,
+`md5("fed:<them>")` in hex:
+
+    from/gbr/REL-ALL/gbr2/turret/cots/v1  ->  c381c3a2d430f4b2a538fcf105d50369/turret/cots/v1
+
+so anything that reads slot keys sees it like a local publisher. The choice is
+kept in the release file (`"accept": {"<them>": ["<set>/<app>"]}`, with our
+id as `"us"`), committed with your name, and applied by restarting the release
+bridge, as for What we send.
+
 ```json
 {
   "rest": "http://127.0.0.1:8000",

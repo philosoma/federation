@@ -95,6 +95,27 @@
     </details>
     {{end}}
     {{end}}
+    {{with .Accept}}{{$a := .}}
+    <details class="send accept" id="accept-{{.Them}}"{{if .Open}} open{{end}}>
+    <summary><span class="kicker">What we accept</span> <span class="send-sum">{{.Summary}}</span>{{if .Applying}} <span class="badge info">Applying…</span>{{end}}{{if .Failed}} <span class="badge err">Last change failed</span>{{end}}</summary>
+    <form class="send-form" method="post" action="/accept" data-name="{{.Name}}"{{if .Applying}} data-applying{{end}}>
+      <input type="hidden" name="n" value="{{.Them}}">
+      <p class="hint">What {{.Name}} sends us arrives under from/{{.Them}}/…. A ticked topic is also copied into {{.Name}}'s own slot on our core, <code>{{.Slot}}</code>, so our apps see it like a local publisher.</p>
+      <fieldset{{if or .Applying .Busy}} disabled{{end}}>
+        <legend class="visually-hidden">Topics accepted from {{.Name}}</legend>
+        {{range .Topics}}<label class="topic"><input type="checkbox" name="topic" value="{{.ID}}"{{if .On}} checked{{end}}><span>{{.Name}}{{with .Detail}}<small>{{.}}</small>{{end}}</span></label>
+        {{else}}<p class="hint">Nothing has arrived from {{.Name}} in the last check. A topic shows here once a sample of it arrives.</p>{{end}}
+      </fieldset>
+      <div class="send-foot">
+        {{if .Applying}}<span class="badge info">Applying…</span>
+        {{else}}<button class="btn primary" type="submit" hidden data-save>Save</button>{{end}}
+        {{with .Failed}}<span class="send-err">Last change failed: {{.}} <a href="/log?n={{$a.Them}}&amp;phase=accept" target="_blank" rel="noopener">Log</a></span>{{end}}
+        {{with .Done}}<span class="hint">{{.}} · <a href="/log?n={{$a.Them}}&amp;phase=accept" target="_blank" rel="noopener">Log</a></span>{{end}}
+        {{if .Busy}}<span class="hint">A phase is running: changes wait until it ends.</span>{{end}}
+      </div>
+    </form>
+    </details>
+    {{end}}
     <div class="link-actions">
       {{if .FlashFrom}}<a class="btn" href="{{.FlashFrom}}">Data from {{.Name}}</a>{{end}}
       {{if .FlashOurs}}<a class="btn" href="{{.FlashOurs}}">What we send</a>{{end}}

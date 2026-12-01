@@ -72,10 +72,12 @@
     f.addEventListener("submit", function (e) {
       var start = changed().filter(function (b) { return b.checked; }).map(label);
       var stop = changed().filter(function (b) { return !b.checked; }).map(label);
-      var msg = "Change what we send " + f.dataset.name + "?\n";
-      if (start.length) msg += "\nStart sending: " + start.join(", ");
-      if (stop.length) msg += "\nStop sending: " + stop.join(", ");
-      msg += "\n\nThis is a release decision: it's committed to the config with your name.";
+      var acc = f.getAttribute("action") === "/accept";
+      var msg = (acc ? "Change what we accept from " : "Change what we send ") + f.dataset.name + "?\n";
+      if (start.length) msg += (acc ? "\nStart accepting: " : "\nStart sending: ") + start.join(", ");
+      if (stop.length) msg += (acc ? "\nStop accepting: " : "\nStop sending: ") + stop.join(", ");
+      msg += acc ? "\n\nAccepted topics are copied into " + f.dataset.name + "'s slot on our core, where our apps read them. It's committed to the config with your name."
+                 : "\n\nThis is a release decision: it's committed to the config with your name.";
       if (!window.confirm(msg)) { e.preventDefault(); return; }
       if (save) { save.disabled = true; save.textContent = "Saving…"; }
       dirty = true;

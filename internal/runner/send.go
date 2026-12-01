@@ -3,6 +3,8 @@ package runner
 import (
 	"bufio"
 	"context"
+	"crypto/md5"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,6 +24,9 @@ import (
 // SendPhase is the log name and busy marker of a "what we send" change.
 const SendPhase = "send"
 
+// AcceptPhase is the log name and busy marker of a "what we accept" change.
+const AcceptPhase = "accept"
+
 // Topic is a group of internal topics released together: the turret, say.
 type Topic struct {
 	ID     string   `json:"id"`
@@ -36,7 +41,8 @@ type ReleasePlan struct {
 	Set    string              `json:"set"`
 	Topics []Topic             `json:"topics"`
 	Send   map[string][]string `json:"send"`
-	Legacy bool                `json:"-"` // still the old shared src -> dst list
+	Accept map[string][]string `json:"accept"` // partner -> <set>/<app> copied into its pseudo-slot
+	Legacy bool                `json:"-"`      // still the old shared src -> dst list
 }
 
 // SendResult is how the last change for a partner went.
@@ -140,11 +146,16 @@ func FoundTopics(plan ReleasePlan, published []string) []Topic {
 		}
 		return false
 	}
+	// A partner's accepted data, copied into its pseudo-slot, isn't ours.
+	pseudo := map[string]bool{}
+	for them := range plan.Accept {
+		pseudo[PseudoSlot(them)] = true
+	}
 	var out []Topic
 	idx := map[string]int{}
 	for _, k := range published {
 		p := strings.SplitN(k, "/", 3)
-		if len(p) < 2 || !foundSlot.MatchString(p[0]) || !foundPart.MatchString(p[1]) || covered(k) {
+		if len(p) < 2 || !foundSlot.MatchString(p[0]) || pseudo[p[0]] || !foundPart.MatchString(p[1]) || covered(k) {
 			continue
 		}
 		g := p[0] + "/" + p[1]
@@ -342,4 +353,64 @@ func (r *Runner) GoatbuilderStatus(them string) (GBStatus, bool) {
 		return s, true
 	}
 	return GBStatus{}, false
+}
+
+// PseudoSlot is the slot a partner's accepted data is put under on our core:
+// md5("fed:<them>") in hex, as the release bridge computes it.
+func PseudoSlot(them string) string {
+	h := md5.Sum([]byte("fed:" + them))
+	return hex.EncodeToString(h[:])
+}
+
+// InboundTopics: the <set>/<app> a partner's release put on our core, from
+// keys from/<them>/<set>/<us>/<app>/..., sorted.
+func InboundTopics(us, them string, keys []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, k := range keys {
+		p := strings.SplitN(k, "/", 6)
+		if len(p) < 5 || p[0] != "from" || p[1] != them || p[3] != us || them == us || !acceptSet.MatchString(p[2]) || !foundPart.MatchString(p[4]) {
+			continue
+		}
+		if it := p[2] + "/" + p[4]; !seen[it] {
+			seen[it] = true
+			out = append(out, it)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+var acceptSet = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
+
+// LastAccept is how the last "what we accept" change for a partner went.
+func (r *Runner) LastAccept(them string) (SendResult, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	res, ok := r.sends[AcceptPhase+"/"+them]
+	return res, ok
+}
+
+// StartAccept sets which of a partner's topics we copy into its pseudo-slot:
+// commits the release file and restarts the bridge, in the background. Only
+// topics already accepted or seen arriving from that partner can be ticked.
+func (r *Runner) StartAccept(them, name string, items []string, by string) error {
+	if !store.ValidSovereign(them) {
+		return errors.New("unknown partner")
+	}
+	plan, _ := r.Release()
+	if plan.Legacy {
+		return errors.New("the release file still uses the old shared list: convert it first (see the README)")
+	}
+	known := append(slices.Clone(plan.Accept[them]), InboundTopics(r.us, them, r.Status().Inbound)...)
+	for _, it := range items {
+		if !slices.Contains(known, it) {
+			return fmt.Errorf("%q hasn't arrived from that partner", it)
+		}
+	}
+	if err := r.claim(them, AcceptPhase); err != nil {
+		return err
+	}
+	go r.runAction(them, name, AcceptPhase, "accept.sh", []string{"FED_ACCEPT=" + strings.Join(items, " ")}, by)
+	return nil
 }

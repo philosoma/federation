@@ -33,6 +33,9 @@ type StatusSnapshot struct {
 	// Published: the key expressions the core router has publishers for
 	// (<slot>/<app>/...), for "What we send". Nil when it couldn't be read.
 	Published []string
+	// Inbound: keys a partner's release put on our core in the check's few
+	// seconds of listening (from/<them>/<set>/<us>/...), for "What we accept".
+	Inbound []string
 }
 
 type statusCache struct {
@@ -69,10 +72,11 @@ func (r *Runner) measure(ctx context.Context) {
 	cmd.Env = append(append([]string{}, r.env...), "FED_STATE="+r.root, "FED_US="+r.us)
 	out, err := cmd.Output()
 	var raw struct {
-		Checked int64        `json:"checked"`
-		Links   []LinkStatus `json:"links"`
+		Checked   int64        `json:"checked"`
+		Links     []LinkStatus `json:"links"`
 		Errors    []string     `json:"errors"`
 		Published []string     `json:"published"`
+		Inbound   []string     `json:"inbound"`
 	}
 	snap := StatusSnapshot{Checked: time.Now()}
 	if err != nil {
@@ -80,7 +84,7 @@ func (r *Runner) measure(ctx context.Context) {
 	} else if err := json.Unmarshal(out, &raw); err != nil {
 		snap.Errors = []string{"status check printed something unreadable"}
 	} else {
-		snap.Links, snap.Errors, snap.Published = raw.Links, raw.Errors, raw.Published
+		snap.Links, snap.Errors, snap.Published, snap.Inbound = raw.Links, raw.Errors, raw.Published, raw.Inbound
 	}
 	r.status.mu.Lock()
 	// A failed check keeps the last links, so the page doesn't go blank.
