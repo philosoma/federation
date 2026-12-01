@@ -42,7 +42,7 @@ FED_EXISTING_WORKS=$(IFS=:; echo "${others[*]:-}") gb_run test "$THEM" --yes || 
 # The verdict for this partner only. goatbuilder also re-checks every other
 # peering ("existing/<partner>/…"), so one that is down would fail this run
 # too. Those rows stay in the log and the evidence but don't decide this step.
-read -r verdict pass fail other others_failed < <(python3 -c '
+read -r verdict pass fail other blocked others_failed < <(python3 -c '
 import json, sys
 r = json.load(open(sys.argv[1])); them = sys.argv[2]
 mine, theirs = [], []
@@ -54,8 +54,29 @@ p, f = v.count("PASS"), v.count("FAIL")
 o = len(v) - p - f
 verdict = "FAIL" if f else ("PASS" if p and not o else "INCOMPLETE")
 bad = sorted({c["name"].split("/")[1] for c in theirs if c.get("verdict") == "FAIL"})
-print(verdict, p, f, o, ",".join(bad) or "-")' "$r" "$THEM")
+print(verdict, p, f, o, v.count("BLOCKED"), ",".join(bad) or "-")' "$r" "$THEM")
 also=
+# Checks that need the partner's REST endpoint (FED_THEIRS_REST) are BLOCKED
+# on every run without one: say so, so "pass 1, 10 blocked" doesn't read as a fault.
+blk=
+[ "$blocked" -gt 0 ] && blk=" $blocked of them are BLOCKED because we don't call the partner's REST endpoint (no FED_THEIRS_REST): they stay blocked on every run and need nothing from you."
+# The tunnel as the edge sees it: a round trip that fails with no handshake, or
+# no bytes in, is the network (a firewall on the path), not the config.
+tunnel() {
+	local ifc o
+	ifc=$(sed -n 's/^peering_wg_interface: *//p' "$TREE/ops/ansible/group_vars/${THEM}_edge/peering-values.yml" 2>/dev/null | tr -d '"' | head -1) || ifc=
+	[ -n "$ifc" ] || return 0
+	o=$(ssh_edge "sudo -n wg show '$ifc' latest-handshakes; sudo -n wg show '$ifc' transfer" 2>/dev/null) || return 0
+	python3 -c '
+import sys, time
+hs, rx, tx = 0, 0, 0
+for l in sys.stdin.read().splitlines():
+    w = l.split()
+    if len(w) == 2: hs = max(hs, int(w[1]))
+    elif len(w) == 3: rx += int(w[1]); tx += int(w[2])
+age = "never" if hs == 0 else f"{int(time.time()) - hs}s ago"
+print(f"{sys.argv[1]}: last handshake {age}, {rx} bytes in, {tx} bytes out")' "$ifc" <<<"$o"
+}
 [ "$others_failed" != "-" ] && also=" Other peerings failed their re-check (${others_failed//,/, }): see the log; they don't decide this step."
 case $verdict in
 PASS)
@@ -63,8 +84,13 @@ PASS)
 	[ -n "$also" ] && echo "::note${also}"
 	;;
 INCOMPLETE)
-	summary "our half: $pass passed, $other not run yet"
-	echo "::note Our checks for ${FED_NAME:-$THEM} ran: $pass passed, none failed, $other couldn't run yet (they need probes or the partner's half). Compare with ${FED_NAME:-$THEM}, then confirm.${also}"
+	if [ "$blocked" -gt 0 ] && [ "$blocked" -eq "$other" ]; then summary "our half: $pass passed, $blocked blocked (no partner REST)"
+	elif [ "$blocked" -gt 0 ]; then summary "our half: $pass passed, $other not run yet ($blocked of them blocked: no partner REST)"
+	else summary "our half: $pass passed, $other not run yet"; fi
+	echo "::note Our checks for ${FED_NAME:-$THEM} ran: $pass passed, none failed, $other couldn't run yet (they need probes or the partner's half).${blk} Compare with ${FED_NAME:-$THEM}, then confirm.${also}"
 	;;
-*) gb_die "Acceptance for ${FED_NAME:-$THEM}: $fail failed. The table shows which check; the reason is read on the receiving side's router log.${also}" ;;
+*)
+	t=$(tunnel) || t=
+	[ -n "$t" ] && show tunnel "$t"
+	gb_die "Acceptance for ${FED_NAME:-$THEM}: $fail failed. The table shows which check; the reason is read on the receiving side's router log.${t:+ The tunnel on our edge: $t. No handshake, or no bytes in, means something on the path (a firewall, say) blocks it.}${also}" ;;
 esac

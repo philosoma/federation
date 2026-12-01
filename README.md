@@ -201,7 +201,19 @@ The partner must do the same on their side.
   published) is not driven from the page. Its commands are in goatcore's
   `federation-acceptance.md`, section 6.
 - Renewing a running peering in place is untested upstream. New certificates
-  need `mint-peering-leaves.sh --rotate`, which the page does not run.
+  for a deployed peering need `goatbuilder federate rotate <partner> leaves`,
+  which the page does not run. Before anything is deployed, Review re-mints a
+  leaf whose SANs no longer match the config itself (the old pair is kept in
+  `pki/.previous-app-*`).
+- Our core's `[<partner>_core]` address is the one the site inventory gives the
+  core (its `<site>_hosts` entry), because goatbuilder matches our core router's
+  group by it (GB-236). The edge still dials the core at `federation_core_host`.
+- A per-slot core router has no org fragment (the goat-zenoh role writes it only
+  per-vendor), but phase 10 reads it (GB-194). Review and Deploy place an empty
+  one (the four region headers) if, and only if, there is none.
+- Acceptance's REST rows are BLOCKED on every run: the app doesn't call the
+  partner's REST endpoint (no `FED_THEIRS_REST`). Prove says so, and on a failed
+  round trip shows the edge tunnel's last handshake and bytes in.
 - Backout is offered (survey first), but goatbuilder has not run it on real
   hosts.
 - goatbuilder 0.9.0 and later hold a partner's new package (one signed by the key

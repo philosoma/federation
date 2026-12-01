@@ -295,3 +295,47 @@ gb_run() {
 }
 # gb_die: stop with a message, keeping goatbuilder's explanation of the code.
 gb_die() { explain_from "${GB_OUT:-}"; die "$@"; }
+
+# ---- hand fixes goatbuilder names, made only where they're safe -------------
+# Phase 10's admission reads our core router's org fragment
+# (/etc/<stack>/acl-org-fragment.json5). The goat-zenoh role renders it only in
+# per-vendor mode, so a per-slot core has none, and admission stops (GB-194).
+# An empty fragment (the role's four region headers, nothing in them) is what
+# the role itself starts a per-vendor core with. Only an absent file is written.
+# Returns 0 when it placed one, so the caller runs the phase again.
+place_empty_org_fragment() {
+	local p
+	p=$(echo "${GB_OUT:-}" | grep -oE "cannot read our core's org fragment /etc/[A-Za-z0-9._-]+/acl-org-fragment\.json5" | head -1 | awk '{print $NF}') || p=
+	[ -n "$p" ] || return 1
+	ssh_core "sudo -n test -e '$p'" && return 1
+	echo "Our core has no $p (its router runs per-slot, and the role writes the fragment only per-vendor): placing an empty one"
+	ssh_core "printf '##ACL-ORG-REGION %s\n' storages write-rules subjects policies | sudo -n install -D -m 0644 /dev/stdin '$p'" \
+		|| die "Couldn't place an empty org fragment at $p on the core."
+	echo "::note Placed an empty org fragment at $p on our core: its router runs per-slot, which never writes one, and admission reads it."
+	return 0
+}
+# Phase 8 refuses a leaf whose SANs no longer match the addresses the config
+# gives (the core's address changed after the first run, say), and says to
+# rotate. Before anything is deployed nothing uses the old leaves, so set them
+# aside (as the leaf helper's own .previous-* sets) and let phase 8 mint them
+# again. Returns 0 when it set one aside, so the caller runs the phases again.
+remint_stale_leaves() {
+	local names n d
+	names=$(echo "${GB_OUT:-}" | grep -oE "[A-Za-z0-9_.-]+: certificate SANs differ from the requested addresses" | cut -d: -f1 | sort -u) || names=
+	[ -n "$names" ] || return 1
+	if python3 -c '
+import json, sys
+p = json.load(open(sys.argv[1])).get("phases", {})
+sys.exit(0 if any(p.get(n, {}).get("outcome") == "passed" for n in ("10", "11", "12", "13")) else 1)' "$GBW/state.json" 2>/dev/null; then
+		gb_die "Phase 8: $(echo "$names" | paste -sd, | sed 's/,/, /g') no longer match the addresses in the config, and this peering is deployed, so the app won't replace them. Rotate them with goatbuilder federate rotate $THEM leaves."
+	fi
+	d=$GBW/pki/.previous-app-$(date -u +%Y%m%dT%H%M%SZ)
+	mkdir -p "$d"
+	for n in $names; do
+		[ -f "$GBW/pki/$n.pem" ] && mv -f "$GBW/pki/$n.pem" "$d/"
+		[ -f "$GBW/pki/$n-key.pem" ] && mv -f "$GBW/pki/$n-key.pem" "$d/"
+	done
+	echo "::note Re-minted $(echo "$names" | paste -sd, | sed 's/,/, /g'): the old certificate didn't carry the addresses the config now gives, and nothing is deployed yet. The old pair is kept in pki/$(basename "$d")."
+	return 0
+}
+

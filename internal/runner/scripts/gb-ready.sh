@@ -20,7 +20,16 @@ if { if [ -d "$CFG/.git" ]; then git -C "$CFG" fetch -q origin; else mkdir -p "$
 	if [ -f "$CFG/$decl" ]; then
 		rel=$(sed -n 's/^release *= *//p' "$CFG/$decl" | head -1)
 		check ok "What we offer" "${rel:-declared} ($decl)"
-	else check fail "What we offer" "no $decl: declare sovereign_id, term_days, cut_contact and [data] release there"; fi
+	else
+		# goatbuilder.yaml's environment isn't always the site id (gbr2's is
+		# efdi_gbr2): name the one that is declared, and the setting to change.
+		others=$(cd "$CFG" && ls -d ops/federation/*/federation.toml 2>/dev/null | cut -d/ -f3 | paste -sd, | sed 's/,/, /g') || others=
+		if [ -n "$others" ]; then check fail "What we offer" "no $decl, but ops/federation/{$others}/federation.toml exists: this node's goatbuilder environment is \"$FED_GB_ENVIRONMENT\". Set federation_gb_environment (and federation_gb_site) in the federation role to the environment and site goatbuilder.yaml declares, then redeploy the app"
+		else check fail "What we offer" "no $decl: declare sovereign_id, term_days, cut_contact and [data] release there"; fi
+	fi
+	if ! grep -qE "^\s*-?\s*name: $FED_GB_ENVIRONMENT\s*$" "$CFG/ops/goatbuilder/goatbuilder.yaml" 2>/dev/null; then
+		check fail "goatbuilder environment" "goatbuilder.yaml declares no environment \"$FED_GB_ENVIRONMENT\" (GB-025): set federation_gb_environment and federation_gb_site in the federation role to the ones it declares"
+	fi
 	gby=$CFG/ops/goatbuilder/goatbuilder.yaml
 	grep -qE '^\s+sites:' "$gby" 2>/dev/null && check ok "goatbuilder.yaml" "sites declared" || check fail "goatbuilder.yaml" "no sites: block (goatcore #404 drops it): restore it"
 	grep -q 'peering_directory:' "$gby" 2>/dev/null && check ok "Directory declared" "$(sed -n 's/^ *url: *//p' "$gby" | head -1)" || check warn "Directory declared" "not in goatbuilder.yaml: using $FED_DIRECTORY_URL"
@@ -32,7 +41,16 @@ step "The directory and their side"
 if curl -fsS -m 15 "$FED_DIRECTORY_URL/healthz" >/dev/null 2>&1; then
 	check ok "Directory" "$FED_DIRECTORY_URL answers"
 	if curl -fsS -m 15 "$FED_DIRECTORY_URL/v1/parties/$THEM" >/dev/null 2>&1; then check ok "${FED_NAME:-$THEM} on the directory" "they've published a package"
-	else check warn "${FED_NAME:-$THEM} on the directory" "nothing published as $THEM yet: the exchange step waits until they run theirs"; fi
+	else
+		# A typo ("gbt" for "gbr") reads the same as a partner who hasn't
+		# published yet: name the ids on the directory that are close to it.
+		near=$(curl -fsS -m 15 "$FED_DIRECTORY_URL/v1/parties" 2>/dev/null | python3 -c '
+import difflib, json, sys
+ids = [p.get("sovereign_id", "") for p in json.load(sys.stdin).get("parties", [])]
+print(", ".join(difflib.get_close_matches(sys.argv[1], ids, n=3, cutoff=0.6)))' "$THEM" 2>/dev/null) || near=
+		if [ -n "$near" ]; then check warn "${FED_NAME:-$THEM} on the directory" "nothing published as \"$THEM\". Close ids that have published: $near. If the partner id is misspelt, delete this peering and add it again with the right id"
+		else check warn "${FED_NAME:-$THEM} on the directory" "nothing published as $THEM yet: the exchange step waits until they run theirs"; fi
+	fi
 else
 	check fail "Directory" "$FED_DIRECTORY_URL doesn't answer"
 fi
@@ -40,7 +58,12 @@ fi
 	|| check warn "One exchange at a time" "open with: $FED_OTHERS_EXCHANGING. The directory holds one package of ours: finish that agreement first, or its package is replaced"
 
 step "Our hosts"
-if o=$(ssh_edge "sudo -n true && sudo -n docker ps -q >/dev/null && echo ok" 2>&1) && [ "$o" = ok ]; then check ok "Edge host" "$FED_EDGE_NAME: SSH, sudo and docker work"
+if o=$(ssh_edge "sudo -n true && echo ok" 2>&1) && [ "$o" = ok ]; then
+	check ok "Edge host" "$FED_EDGE_NAME: SSH and sudo work"
+	# The edge's zenoh router and republisher run in docker (phase 11).
+	if o=$(ssh_edge "command -v docker >/dev/null || { echo missing; exit 0; }; sudo -n docker ps -q >/dev/null && echo ok" 2>&1) && [ "$o" = ok ]; then check ok "Docker on the edge" "running"
+	elif [ "$o" = missing ]; then check fail "Docker on the edge" "not installed on $FED_EDGE_NAME: the peering's edge router runs in docker. Install it (goatcore's docker-engine role), then check again"
+	else check fail "Docker on the edge" "$FED_EDGE_NAME: docker doesn't answer: ${o:-no reply}"; fi
 else check fail "Edge host" "$FED_EDGE_NAME ($FED_EDGE_HOST): ${o:-unreachable}"; fi
 if o=$(ssh_core "sudo -n docker inspect -f '{{.State.Health.Status}}' $FED_SITE-zenoh-router" 2>&1) && [ "$o" = healthy ]; then check ok "Core router" "$FED_CORE_NAME: healthy"
 else check fail "Core router" "$FED_CORE_NAME: ${o:-unreachable}"; fi

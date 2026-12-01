@@ -28,12 +28,17 @@ else
 	python3 "$FED_SCRIPTS/fedcfg.py" gb-declare --repo "$CFG" --them "$THEM" --gb-environment "$FED_GB_ENVIRONMENT" --gb-site "$FED_GB_SITE" \
 		--cert-dir "$GBW/pki" "${fwd[@]}" || die "Couldn't declare the peering in goatbuilder.yaml."
 fi
-python3 "$FED_SCRIPTS/fedcfg.py" gb-inventory --repo "$CFG" --them "$THEM" --edge-name "$FED_EDGE_NAME" --edge-host "$FED_EDGE_HOST" --edge-user "$FED_EDGE_USER" \
-	--core-name "$FED_CORE_NAME" --core-host "$FED_CORE_HOST" --core-user "$FED_CORE_USER" || die "Couldn't add the peering's groups to the inventory."
-python3 "$FED_SCRIPTS/fedcfg.py" gb-halves --repo "$CFG" --them "$THEM" --site "$FED_SITE" --core-name "$FED_CORE_NAME" --core-host "$FED_CORE_HOST" --waiver "$FED_FIPS_WAIVER" \
-	|| die "Couldn't write the peering's settings."
-python3 "$FED_SCRIPTS/fedcfg.py" gb-spire --repo "$CFG" --them "$THEM" --on "${FED_SPIRE:-false}" --server-host "$FED_CORE_NAME" --server-addr "$FED_CORE_HOST" \
-	|| die "Couldn't write the peering's SPIRE setting."
+# fedcfg: its own reason (a missing setting, by name) is the line the page shows.
+fedcfg() {
+	local what=$1 out; shift
+	out=$(python3 "$FED_SCRIPTS/fedcfg.py" "$@" 2>&1) && { [ -z "$out" ] || echo "$out"; return 0; }
+	echo "$out"
+	die "Couldn't write $what: $(echo "$out" | tail -1)"
+}
+fedcfg "the peering's groups to the inventory" gb-inventory --repo "$CFG" --them "$THEM" --site "$FED_SITE" --edge-name "$FED_EDGE_NAME" --edge-host "$FED_EDGE_HOST" --edge-user "$FED_EDGE_USER" \
+	--core-name "$FED_CORE_NAME" --core-host "$FED_CORE_HOST" --core-user "$FED_CORE_USER"
+fedcfg "the peering's settings" gb-halves --repo "$CFG" --them "$THEM" --site "$FED_SITE" --core-name "$FED_CORE_NAME" --core-host "$FED_CORE_HOST" --waiver "$FED_FIPS_WAIVER"
+fedcfg "the peering's SPIRE setting" gb-spire --repo "$CFG" --them "$THEM" --on "${FED_SPIRE:-false}" --server-host "$FED_CORE_NAME" --server-addr "$FED_CORE_HOST"
 push_config "Declare the $THEM peering (goatbuilder federate)"
 assemble
 

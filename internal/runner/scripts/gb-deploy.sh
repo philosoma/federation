@@ -12,6 +12,9 @@ use_plan_tree
 plan_tree_current
 step "goatbuilder federate deploy $THEM: phases 10 to 13"
 rc=0; gb_run deploy "$THEM" --yes --approve-plan "$FED_PLAN_HASH" "${adm[@]}" || rc=$?
+if [ $rc -ne 0 ] && place_empty_org_fragment; then
+	rc=0; gb_run deploy "$THEM" --yes --approve-plan "$FED_PLAN_HASH" "${adm[@]}" || rc=$?
+fi
 if [ $rc -ne 0 ]; then
 	echo "$GB_OUT" | grep -qE "GB-18[678]|GB-190|GB-20[012]" && gb_die "Something the plan was made from has changed since you approved it. Run \"Review the plan\" again and approve the new one."
 	echo "$GB_OUT" | grep -q "waiting for the admission to be approved" && gb_die "What our core admits has changed since it was approved. Run \"Review the plan\" again: it shows the new admission."

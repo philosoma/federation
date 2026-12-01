@@ -15,8 +15,11 @@ python3 "$FED_SCRIPTS/fedcfg.py" gb-links --repo "$CFG" --them "$THEM" --gb "$FE
 step "goatbuilder federate $THEM: phases 6 to 9"
 # From phase 6: phases 1 and 2 are never skipped, so starting at 1 would redo
 # the edge's Ansible (minutes) for nothing. Phase 6 takes the confirmed digest.
-gb_run "$THEM" --yes --from 6 --to 9 --agreement-digest "$FED_DIGEST" \
-	|| gb_die "Phases 6 to 9 stopped. The log names the phase and what to fix."
+if ! gb_run "$THEM" --yes --from 6 --to 9 --agreement-digest "$FED_DIGEST"; then
+	remint_stale_leaves || gb_die "Phases 6 to 9 stopped. The log names the phase and what to fix."
+	gb_run "$THEM" --yes --from 6 --to 9 --agreement-digest "$FED_DIGEST" \
+		|| gb_die "Phases 6 to 9 stopped after re-minting. The log names the phase and what to fix."
+fi
 step "goatbuilder federate plan $THEM"
 gb_run plan "$THEM" || gb_die "The plan is blocked: its conflicts and readiness rows are in the log."
 h=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["hash"])' "$GBW/plan.json" 2>/dev/null) || h=
@@ -36,6 +39,9 @@ if [ -z "$(phases 10 11 12 13)" ] && [ -n "$admitted" ] && [ "$admitted" = "$FED
 fi
 rm -rf "$GBW/admission/review.md"
 rc=0; gb_run deploy "$THEM" --yes --approve-plan "$h" --review-in-pr || rc=$?
+if [ "$rc" -ne 0 ] && place_empty_org_fragment; then
+	rc=0; gb_run deploy "$THEM" --yes --approve-plan "$h" --review-in-pr || rc=$?
+fi
 # Phase 10 was unchanged, or already in place: goatbuilder didn't stop for a
 # review and went on with phases 11-13. Only all of them passing is a pass;
 # keep what it wrote, and say so.
