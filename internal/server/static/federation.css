@@ -554,3 +554,7 @@ table.acc td:last-child { color: var(--fog-2); overflow-wrap: anywhere; }
 details.raw { margin-top: .5em; }
 details.raw > summary { cursor: pointer; color: var(--fog-2); font-size: .9em; }
 .review li.bad, .review dd.bad { color: var(--err, #c0392b); }
+
+/* Edit name, beside the partner's name on Setup */
+.peer-name .rename { font-size: 1rem; font-weight: normal; }
+.peer-name .rename input[type=text] { min-width: 16em; }

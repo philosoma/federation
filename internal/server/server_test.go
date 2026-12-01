@@ -313,3 +313,23 @@ func TestCountry3(t *testing.T) {
 		}
 	}
 }
+
+func TestRename(t *testing.T) {
+	h, st, _ := newTest(t, nil)
+	if err := st.Create("gbt", "GBT", true, store.MethodGoatbuilder); err != nil {
+		t.Fatal(err)
+	}
+	if body := do(h, "GET", "/setup?n=gbt", nil, nil).Body.String(); !strings.Contains(body, `action="/rename"`) {
+		t.Fatal("no Edit name form")
+	}
+	do(h, "POST", "/rename", url.Values{"n": {"gbt"}, "name": {"  Cabrit GBR  "}}, nil)
+	if p, _ := st.Get("gbt"); p.Name != "Cabrit GBR" || p.Them != "gbt" {
+		t.Fatalf("rename: %+v", p)
+	}
+	if w := do(h, "POST", "/rename", url.Values{"n": {"gbt"}, "name": {" "}}, nil); !strings.Contains(w.Header().Get("Location"), "error=") {
+		t.Fatal("an empty name was accepted")
+	}
+	if p, _ := st.Get("gbt"); p.Name != "Cabrit GBR" {
+		t.Fatalf("empty rename changed it: %+v", p)
+	}
+}

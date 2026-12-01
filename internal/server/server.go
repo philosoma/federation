@@ -82,6 +82,7 @@ func New(cfg Config, st *store.Store, run *runner.Runner, version string, log *s
 	app.HandleFunc("POST /record", s.handleRecord)
 	app.HandleFunc("POST /delete", s.handleDelete)
 	app.HandleFunc("POST /listen", s.handleListen)
+	app.HandleFunc("POST /rename", s.handleRename)
 	app.HandleFunc("POST /send", s.handleSend)
 	app.HandleFunc("POST /backout", s.handleBackout)
 	app.HandleFunc("POST /restart", s.handleRestart)
@@ -856,6 +857,33 @@ func (s *server) handleListen(w http.ResponseWriter, r *http.Request) {
 	err := s.st.SetListener(them, weListen)
 	if err == nil {
 		s.log.Info("listener changed", "them", them, "we_listen", weListen, "by", viewer(r))
+	}
+	back(w, r, them, err)
+}
+
+// handleRename changes the name a peering is shown by. Display only: the id
+// (them) names it in the config and on the directory, and never changes.
+func (s *server) handleRename(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "Bad form.", http.StatusBadRequest)
+		return
+	}
+	them := r.PostFormValue("n")
+	name := strings.TrimSpace(r.PostFormValue("name"))
+	if len(name) > 80 {
+		name = name[:80]
+	}
+	if name == "" {
+		back(w, r, them, errors.New("the name can't be empty"))
+		return
+	}
+	var old string
+	err := s.st.Update(them, func(p *store.Peering) error {
+		old, p.Name = p.Name, name
+		return nil
+	})
+	if err == nil {
+		s.log.Info("peering renamed", "them", them, "from", old, "to", name, "by", viewer(r))
 	}
 	back(w, r, them, err)
 }

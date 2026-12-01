@@ -108,7 +108,14 @@
   <img class="hero-mark" src="/static/emblem.svg" alt="" width="52" height="52">
   <div class="peer-title">
     <div class="kicker">Federating {{upper $.Site}} with</div>
-    <h1 class="peer-name">{{with flag .Them}}<img class="flag flag-title" src="/static/flags/{{.}}.svg" alt="">{{else}}<span class="flag flag-title flag-code" title="No flag for this code">{{upper .Them}}</span>{{end}} {{.Name}} <span class="code big">{{.Them}}</span></h1>
+    <h1 class="peer-name">{{with flag .Them}}<img class="flag flag-title" src="/static/flags/{{.}}.svg" alt="">{{else}}<span class="flag flag-title flag-code" title="No flag for this code">{{upper .Them}}</span>{{end}} {{.Name}} <span class="code big">{{.Them}}</span>
+      <details class="listen-change rename"><summary>Edit name</summary>
+        <form method="post" action="/rename" class="listen-form">
+          <input type="hidden" name="n" value="{{.Them}}">
+          <p>The name shown on these pages and in messages. The partner's id ({{.Them}}) stays as it is: it names the peering in the config and on the directory.</p>
+          <input type="text" name="name" value="{{.Name}}" maxlength="80" required aria-label="Name for {{.Them}}">
+          <button class="btn" type="submit">Save</button>
+        </form></details></h1>
     <div class="peer-sub">{{if .WeListen}}We listen.{{with $.Endpoint}} They dial us at <code class="endpoint">{{.Address}}</code>{{if not .Reserved}} <span class="endpoint-note">(reserved when the link is reserved)</span>{{end}}{{else}} They dial our forwarder; the port is chosen when the link is reserved.{{end}}{{else}}They listen; our edge dials them.{{end}}
       {{if $.CanChangeListener}}<details class="listen-change"><summary>Change</summary>
         <form method="post" action="/listen" class="listen-form">
