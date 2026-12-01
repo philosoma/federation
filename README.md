@@ -46,7 +46,9 @@ restarts on the router and no other partner is touched.
 Below the release file's topics, the box lists what our core router has
 publishers for that no topic covers yet, **Found on our core**: one line per
 publisher slot and app (`<slot>/<app>`), read from zenoh's admin space
-(`@/*/router/publisher/**`) by the status check. Ticking one adds it to the
+(`@/*/router/publisher/**`) by the status check, plus the keys it sees on the
+core in a few seconds of listening (data routed in from another router has no
+publisher on ours). Ticking one adds it to the
 release file with the exact keys listed (never a prefix), so a key its app
 publishes later, such as its commands, isn't sent until it's ticked too. With
 no release file, the first save starts one.

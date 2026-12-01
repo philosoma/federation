@@ -58,7 +58,7 @@ edge=$(ssh "$FED_EDGE_USER@$FED_EDGE_HOST" "now=\$(date +%s); echo now \$now; fo
 # local REST API): "What we send" offers the ones not in the release file yet.
 rest=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("rest","http://127.0.0.1:8000").rstrip("/"))' "$CFG/${FED_RELEASE_FILE:-ops/release-bridge/release-bridge.json}" 2>/dev/null) || rest=
 [[ $rest =~ ^http://127\.0\.0\.1:[0-9]+$ ]] || rest=http://127.0.0.1:8000
-core=$(ssh "$FED_CORE_USER@$FED_CORE_HOST" "sudo -n docker ps --format 'ctr {{.Names}} {{.Status}}' | grep goat-fed-republisher-; echo \"pubs \$(curl -s -m5 '$rest/@/*/router/publisher/**' | tr -d '\n')\"; true" 2>/dev/null) || errors+=("core: unreachable")
+core=$(ssh "$FED_CORE_USER@$FED_CORE_HOST" "sudo -n docker ps --format 'ctr {{.Names}} {{.Status}}' | grep goat-fed-republisher-; echo \"pubs \$(curl -s -m5 '$rest/@/*/router/publisher/**' | tr -d '\n')\"; timeout 8 curl -s -N -H 'Accept: text/event-stream' '$rest/**' 2>/dev/null | grep -o '\"key\":\"[0-9a-f]\{32\}/[^\"]*\"' | sort -u | head -5000 | sed 's/^/smp /'; true" 2>/dev/null) || errors+=("core: unreachable")
 
 # What goatbuilder federate recorded for the peerings it runs (read-only).
 if command -v goatbuilder >/dev/null && [ -d "$FED_STATE/gb" ]; then
@@ -72,7 +72,15 @@ import json, re, sys, time
 links_s, edge_s, core_s, errors = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
 now, hs, tr, ctr, lp, ep, ad = None, {}, {}, {}, {}, {}, {}
 published = None
+sampled = set()
 for line in (edge_s + "\n" + core_s).splitlines():
+    if line.startswith("smp "):
+        # A sample seen on the core in the check's few seconds of listening:
+        # data routed here from another router has no publisher on this one.
+        m = re.fullmatch(r'smp "key":"([0-9a-f]{32}(?:/[A-Za-z0-9_.-]+)+)"', line)
+        if m:
+            sampled.add(m.group(1))
+        continue
     if line.startswith("pubs "):
         try:
             keys = {e["key"].split("/router/publisher/", 1)[1] for e in json.loads(line[5:]) if "/router/publisher/" in e.get("key", "")}
@@ -112,5 +120,7 @@ for line in links_s.splitlines():
         "edge_router": ctr.get(f"goat-zenoh-edge-{them}", ""),
         "republisher": ctr.get(f"goat-fed-republisher-{them}", ""),
     })
+if published is not None or sampled:
+    published = sorted(set(published or []) | sampled)
 print(json.dumps({"checked": int(time.time()), "links": out, "errors": errors, "published": published}))
 PY
