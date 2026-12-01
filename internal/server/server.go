@@ -84,7 +84,6 @@ func New(cfg Config, st *store.Store, run *runner.Runner, version string, log *s
 	app.HandleFunc("POST /listen", s.handleListen)
 	app.HandleFunc("POST /rename", s.handleRename)
 	app.HandleFunc("POST /send", s.handleSend)
-	app.HandleFunc("POST /accept", s.handleAccept)
 	app.HandleFunc("POST /backout", s.handleBackout)
 	app.HandleFunc("POST /restart", s.handleRestart)
 	app.HandleFunc("POST /spire", s.handleSpire)
@@ -468,21 +467,6 @@ type linkRow struct {
 	Dials, Tunnel, Link     string // who dials whom and where; our WireGuard end; the link's addresses
 	Admitted                bool
 	Send                    *sendView
-	Accept                  *acceptView
-}
-
-// acceptView is the "what we accept" box on a partner's card: their topics,
-// copied into their pseudo-slot on our core.
-type acceptView struct {
-	Them, Name string
-	Slot       string // the pseudo-slot it's copied into
-	Topics     []topicBox
-	Applying   bool
-	Failed     string
-	Done       string
-	Busy       bool
-	Summary    string
-	Open       bool
 }
 
 // sendView is the "what we send" box on a partner's card.
@@ -493,11 +477,11 @@ type sendView struct {
 	Found    []topicBox // on the core, not in the release file yet
 	NoFile   bool       // the release file has no topics (or there isn't one)
 	Applying bool       // the change is being applied now
-	Failed   string     // the last change failed: why
-	Done     string     // the last change: when and by whom
-	Busy     bool       // something else is running: the boxes can't be saved
-	Summary  string     // what goes now, for the closed box: "Sentry turret, Sat tracker"
-	Open     bool       // start open: applying, or the last change failed
+	Failed   string // the last change failed: why
+	Done     string // the last change: when and by whom
+	Busy     bool   // something else is running: the boxes can't be saved
+	Summary  string // what goes now, for the closed box: "Sentry turret, Sat tracker"
+	Open     bool   // start open: applying, or the last change failed
 }
 
 type topicBox struct {
@@ -530,7 +514,6 @@ func (s *server) buildStatus(list []store.Peering, busy string) *statusView {
 	for _, l := range snap.Links {
 		seen[l.Them] = true
 		row := s.linkRow(l, records)
-		row.Accept = s.acceptView(l.Them, row.Name, plan, snap.Inbound, busy)
 		found := runner.FoundTopics(plan, snap.Published)
 		if (havePlan && !plan.Legacy) || (!havePlan && len(found) > 0) {
 			row.Send = s.sendView(l.Them, row.Name, plan, found, busy)
@@ -697,78 +680,6 @@ func (s *server) sendView(them, name string, plan runner.ReleasePlan, found []ru
 	return v
 }
 
-func (s *server) acceptView(them, name string, plan runner.ReleasePlan, inbound []string, busy string) *acceptView {
-	v := &acceptView{Them: them, Name: name, Slot: runner.PseudoSlot(them), Applying: busy == them+"/"+runner.AcceptPhase}
-	v.Busy = busy != "" && !v.Applying
-	on := plan.Accept[them]
-	items := slices.Clone(on)
-	for _, it := range runner.InboundTopics(s.cfg.Us, them, inbound) {
-		if !slices.Contains(items, it) {
-			items = append(items, it)
-		}
-	}
-	slices.Sort(items)
-	for _, it := range items {
-		set, app, _ := strings.Cut(it, "/")
-		b := topicBox{ID: it, Name: app, Detail: "their " + set + " · arrives as " + v.Slot[:8] + "…/" + app + "/…", On: slices.Contains(on, it)}
-		v.Topics = append(v.Topics, b)
-		if b.On {
-			if v.Summary != "" {
-				v.Summary += ", "
-			}
-			v.Summary += app
-		}
-	}
-	if v.Summary == "" {
-		v.Summary = "nothing"
-	}
-	if res, ok := s.run.LastAccept(them); ok {
-		if res.Status == store.StatusFailed {
-			v.Failed = res.Note
-		} else {
-			v.Done = "Changed " + ago(time.Now(), res.At) + " by " + res.By
-		}
-	}
-	v.Open = v.Applying || v.Failed != ""
-	return v
-}
-
-// handleAccept sets which of a partner's topics we copy into its pseudo-slot.
-func (s *server) handleAccept(w http.ResponseWriter, r *http.Request) {
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, "Bad form.", http.StatusBadRequest)
-		return
-	}
-	them := r.PostFormValue("n")
-	name := strings.ToUpper(them)
-	if p, ok := s.st.Get(them); ok {
-		name = p.Name
-	} else if c, ok := country3(them); ok {
-		name = c.Name
-	}
-	admitted := false
-	for _, l := range s.run.Status().Links {
-		admitted = admitted || l.Them == them
-	}
-	var err error
-	if !admitted {
-		err = errors.New("that partner isn't admitted on our core")
-	} else {
-		err = s.run.StartAccept(them, name, r.PostForm["topic"], viewer(r))
-	}
-	q := url.Values{}
-	if err != nil {
-		q.Set("error", err.Error())
-	} else {
-		s.log.Info("accept change started", "them", them, "topics", r.PostForm["topic"], "by", viewer(r))
-	}
-	to := "/"
-	if len(q) > 0 {
-		to += "?" + q.Encode()
-	}
-	http.Redirect(w, r, to+"#link-"+them, http.StatusSeeOther)
-}
-
 func (s *server) handleSend(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "Bad form.", http.StatusBadRequest)
@@ -861,7 +772,7 @@ func (s *server) handleLog(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if _, ph := runner.Lookup(q.Get("phase")); ph == nil && q.Get("phase") != runner.SendPhase && q.Get("phase") != runner.AcceptPhase && q.Get("phase") != runner.BackoutPhase {
+	if _, ph := runner.Lookup(q.Get("phase")); ph == nil && q.Get("phase") != runner.SendPhase && q.Get("phase") != runner.BackoutPhase {
 		http.NotFound(w, r)
 		return
 	}
