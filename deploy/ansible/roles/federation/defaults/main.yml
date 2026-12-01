@@ -82,3 +82,7 @@ federation_router_container: "{{ site_id }}-zenoh-router"
 federation_spire_bundle_forward: false
 federation_spire_bundle_port: 8443
 federation_spire_server: spire-server    # the SPIRE server's name on the docker network
+# goatbuilder.yaml's environment and site for a declared peering. Defaults match a goatnet
+# whose environment is named after its site and whose site is <site>-a (the UK's layout).
+federation_gb_environment: "{{ site_id }}"
+federation_gb_site: "{{ site_id }}-a"
