@@ -474,7 +474,9 @@ type sendView struct {
 	Them     string
 	Name     string
 	Topics   []topicBox
-	Applying bool   // the change is being applied now
+	Found    []topicBox // on the core, not in the release file yet
+	NoFile   bool       // the release file has no topics (or there isn't one)
+	Applying bool       // the change is being applied now
 	Failed   string // the last change failed: why
 	Done     string // the last change: when and by whom
 	Busy     bool   // something else is running: the boxes can't be saved
@@ -512,8 +514,9 @@ func (s *server) buildStatus(list []store.Peering, busy string) *statusView {
 	for _, l := range snap.Links {
 		seen[l.Them] = true
 		row := s.linkRow(l, records)
-		if havePlan && !plan.Legacy {
-			row.Send = s.sendView(l.Them, row.Name, plan, busy)
+		found := runner.FoundTopics(plan, snap.Published)
+		if (havePlan && !plan.Legacy) || (!havePlan && len(found) > 0) {
+			row.Send = s.sendView(l.Them, row.Name, plan, found, busy)
 			if row.FlashOurs != "" {
 				set := plan.Set
 				if set == "" {
@@ -646,7 +649,7 @@ func (s *server) linkRow(l runner.LinkStatus, records map[string]store.Peering) 
 	return row
 }
 
-func (s *server) sendView(them, name string, plan runner.ReleasePlan, busy string) *sendView {
+func (s *server) sendView(them, name string, plan runner.ReleasePlan, found []runner.Topic, busy string) *sendView {
 	v := &sendView{Them: them, Name: name, Applying: busy == them+"/"+runner.SendPhase}
 	v.Busy = busy != "" && !v.Applying
 	on := plan.Send[them]
@@ -659,6 +662,10 @@ func (s *server) sendView(them, name string, plan runner.ReleasePlan, busy strin
 			v.Summary += t.Name
 		}
 	}
+	for _, t := range found {
+		v.Found = append(v.Found, topicBox{ID: t.ID, Name: t.Name, Detail: t.Detail})
+	}
+	v.NoFile = len(plan.Topics) == 0
 	if v.Summary == "" {
 		v.Summary = "nothing"
 	}

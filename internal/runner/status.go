@@ -30,6 +30,9 @@ type StatusSnapshot struct {
 	Checked time.Time
 	Links   []LinkStatus
 	Errors  []string
+	// Published: the key expressions the core router has publishers for
+	// (<slot>/<app>/...), for "What we send". Nil when it couldn't be read.
+	Published []string
 }
 
 type statusCache struct {
@@ -68,7 +71,8 @@ func (r *Runner) measure(ctx context.Context) {
 	var raw struct {
 		Checked int64        `json:"checked"`
 		Links   []LinkStatus `json:"links"`
-		Errors  []string     `json:"errors"`
+		Errors    []string     `json:"errors"`
+		Published []string     `json:"published"`
 	}
 	snap := StatusSnapshot{Checked: time.Now()}
 	if err != nil {
@@ -76,12 +80,15 @@ func (r *Runner) measure(ctx context.Context) {
 	} else if err := json.Unmarshal(out, &raw); err != nil {
 		snap.Errors = []string{"status check printed something unreadable"}
 	} else {
-		snap.Links, snap.Errors = raw.Links, raw.Errors
+		snap.Links, snap.Errors, snap.Published = raw.Links, raw.Errors, raw.Published
 	}
 	r.status.mu.Lock()
 	// A failed check keeps the last links, so the page doesn't go blank.
 	if snap.Links == nil {
 		snap.Links = r.status.snap.Links
+	}
+	if snap.Published == nil {
+		snap.Published = r.status.snap.Published
 	}
 	r.status.snap = snap
 	r.status.mu.Unlock()

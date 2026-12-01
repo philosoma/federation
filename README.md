@@ -43,6 +43,14 @@ your config overlay (`ops/release-bridge/release-bridge.json`, or
 `FED_RELEASE_FILE`) and restarts the release bridge on the core. Nothing
 restarts on the router and no other partner is touched.
 
+Below the release file's topics, the box lists what our core router has
+publishers for that no topic covers yet, **Found on our core**: one line per
+publisher slot and app (`<slot>/<app>`), read from zenoh's admin space
+(`@/*/router/publisher/**`) by the status check. Ticking one adds it to the
+release file with the exact keys listed (never a prefix), so a key its app
+publishes later, such as its commands, isn't sent until it's ticked too. With
+no release file, the first save starts one.
+
 ```json
 {
   "rest": "http://127.0.0.1:8000",

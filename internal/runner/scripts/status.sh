@@ -54,7 +54,11 @@ PY
 
 ifaces=$(echo "$links" | awk 'NF && $2 != "-" {print $2}' | sort -u | tr '\n' ' ')
 edge=$(ssh "$FED_EDGE_USER@$FED_EDGE_HOST" "now=\$(date +%s); echo now \$now; for i in $ifaces; do echo hs \$i \$(sudo -n wg show \$i latest-handshakes 2>/dev/null | awk '{print \$2}' | sort -n | tail -1); echo tr \$i \$(sudo -n wg show \$i transfer 2>/dev/null | awk '{r+=\$2; t+=\$3} END{print r+0, t+0}'); echo lp \$i \$(sudo -n wg show \$i listen-port 2>/dev/null); echo ep \$i \$(sudo -n wg show \$i endpoints 2>/dev/null | awk '{print \$2}' | head -1); echo ad \$i \$(ip -4 -br addr show \$i 2>/dev/null | awk '{print \$3}'); done; sudo -n docker ps --format 'ctr {{.Names}} {{.Status}}' | grep goat-zenoh-edge-; true" 2>/dev/null) || errors+=("edge: unreachable")
-core=$(ssh "$FED_CORE_USER@$FED_CORE_HOST" "sudo -n docker ps --format 'ctr {{.Names}} {{.Status}}' | grep goat-fed-republisher-; true" 2>/dev/null) || errors+=("core: unreachable")
+# What the core router has publishers for (zenoh's admin space, through its
+# local REST API): "What we send" offers the ones not in the release file yet.
+rest=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("rest","http://127.0.0.1:8000").rstrip("/"))' "$CFG/${FED_RELEASE_FILE:-ops/release-bridge/release-bridge.json}" 2>/dev/null) || rest=
+[[ $rest =~ ^http://127\.0\.0\.1:[0-9]+$ ]] || rest=http://127.0.0.1:8000
+core=$(ssh "$FED_CORE_USER@$FED_CORE_HOST" "sudo -n docker ps --format 'ctr {{.Names}} {{.Status}}' | grep goat-fed-republisher-; echo \"pubs \$(curl -s -m5 '$rest/@/*/router/publisher/**' | tr -d '\n')\"; true" 2>/dev/null) || errors+=("core: unreachable")
 
 # What goatbuilder federate recorded for the peerings it runs (read-only).
 if command -v goatbuilder >/dev/null && [ -d "$FED_STATE/gb" ]; then
@@ -64,10 +68,20 @@ if command -v goatbuilder >/dev/null && [ -d "$FED_STATE/gb" ]; then
 fi
 
 python3 - "$links" "$edge" "$core" "${errors[@]+"${errors[@]}"}" <<'PY'
-import json, sys, time
+import json, re, sys, time
 links_s, edge_s, core_s, errors = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
 now, hs, tr, ctr, lp, ep, ad = None, {}, {}, {}, {}, {}, {}
+published = None
 for line in (edge_s + "\n" + core_s).splitlines():
+    if line.startswith("pubs "):
+        try:
+            keys = {e["key"].split("/router/publisher/", 1)[1] for e in json.loads(line[5:]) if "/router/publisher/" in e.get("key", "")}
+            # Publisher slots only (<32 hex>/<app>/...): never the federation's
+            # own prefixes, the admin space or a wildcard.
+            published = sorted(k for k in keys if re.fullmatch(r"[0-9a-f]{32}(/[A-Za-z0-9_.-]+)+", k))
+        except Exception:
+            published = None
+        continue
     p = line.split()
     if not p:
         continue
@@ -98,5 +112,5 @@ for line in links_s.splitlines():
         "edge_router": ctr.get(f"goat-zenoh-edge-{them}", ""),
         "republisher": ctr.get(f"goat-fed-republisher-{them}", ""),
     })
-print(json.dumps({"checked": int(time.time()), "links": out, "errors": errors}))
+print(json.dumps({"checked": int(time.time()), "links": out, "errors": errors, "published": published}))
 PY

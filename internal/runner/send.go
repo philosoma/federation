@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -27,6 +28,7 @@ type Topic struct {
 	Name   string   `json:"name"`
 	Detail string   `json:"detail,omitempty"`
 	Src    []string `json:"src"`
+	Found  bool     `json:"-"` // on the core, not in the release file yet
 }
 
 // ReleasePlan is the release file: the topics we can send and who gets which.
@@ -121,16 +123,69 @@ func (r *Runner) claim(them, kind string) error {
 	return nil
 }
 
+// FoundTopics: what the core router has publishers for that no topic in the
+// release file covers, one topic per publisher slot and app (<slot>/<app>).
+// A found topic's sources are the exact keys seen, never a prefix: a key the
+// app starts publishing later (its commands, say) isn't sent until it's
+// ticked in its own right.
+func FoundTopics(plan ReleasePlan, published []string) []Topic {
+	covered := func(k string) bool {
+		for _, t := range plan.Topics {
+			for _, src := range t.Src {
+				src = strings.Trim(src, "/")
+				if k == src || strings.HasPrefix(k, src+"/") {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	var out []Topic
+	idx := map[string]int{}
+	for _, k := range published {
+		p := strings.SplitN(k, "/", 3)
+		if len(p) < 2 || !foundSlot.MatchString(p[0]) || !foundPart.MatchString(p[1]) || covered(k) {
+			continue
+		}
+		g := p[0] + "/" + p[1]
+		i, ok := idx[g]
+		if !ok {
+			i = len(out)
+			idx[g] = i
+			out = append(out, Topic{ID: "found-" + p[1] + "-" + p[0][:8], Name: p[1], Found: true})
+		}
+		out[i].Src = append(out[i].Src, k)
+	}
+	for i := range out {
+		var rest []string
+		for _, k := range out[i].Src {
+			if p := strings.SplitN(k, "/", 3); len(p) == 3 {
+				rest = append(rest, p[2])
+			}
+		}
+		out[i].Detail = strings.Join(rest, ", ")
+		if out[i].Detail != "" {
+			out[i].Detail += " · "
+		}
+		out[i].Detail += "slot " + out[i].Src[0][:8]
+	}
+	return out
+}
+
+var (
+	foundSlot = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	foundPart = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
+)
+
 // StartSend sets which topics a partner gets: commits the release file and
-// restarts the bridge, in the background. It waits its turn like a phase.
+// restarts the bridge, in the background. It waits its turn like a phase. A
+// ticked topic found on the core is added to the release file first (and the
+// file is started if there isn't one).
 func (r *Runner) StartSend(them, name string, topics []string, by string) error {
 	if !store.ValidSovereign(them) {
 		return errors.New("unknown partner")
 	}
-	plan, ok := r.Release()
-	if !ok {
-		return errors.New("there's no release file in the config yet")
-	}
+	plan, _ := r.Release()
 	if plan.Legacy {
 		return errors.New("the release file still uses the old shared list: convert it first (see the README)")
 	}
@@ -138,15 +193,26 @@ func (r *Runner) StartSend(them, name string, topics []string, by string) error 
 	for _, t := range plan.Topics {
 		known = append(known, t.ID)
 	}
+	found := FoundTopics(plan, r.Status().Published)
+	var add []Topic
 	for _, t := range topics {
-		if !slices.Contains(known, t) {
+		if slices.Contains(known, t) {
+			continue
+		}
+		i := slices.IndexFunc(found, func(f Topic) bool { return f.ID == t })
+		if i < 0 {
 			return fmt.Errorf("unknown topic %q", t)
 		}
+		add = append(add, found[i])
+	}
+	newJSON, err := json.Marshal(add)
+	if err != nil {
+		return err
 	}
 	if err := r.claim(them, SendPhase); err != nil {
 		return err
 	}
-	go r.runAction(them, name, SendPhase, "send.sh", []string{"FED_SEND=" + strings.Join(topics, " ")}, by)
+	go r.runAction(them, name, SendPhase, "send.sh", []string{"FED_SEND=" + strings.Join(topics, " "), "FED_SEND_NEW=" + string(newJSON)}, by)
 	return nil
 }
 

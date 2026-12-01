@@ -333,3 +333,40 @@ func TestRename(t *testing.T) {
 		t.Fatalf("empty rename changed it: %+v", p)
 	}
 }
+
+// No release file, but the core publishes: the box offers what it found, and
+// a ticked one reaches send.sh with its exact keys.
+func TestWhatWeSendFound(t *testing.T) {
+	dir := t.TempDir()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	st, _ := store.Open(filepath.Join(dir, "federation.json"))
+	fake := fstest.MapFS{
+		"scripts/status.sh": &fstest.MapFile{Data: []byte(`echo '{"checked":1,"links":[{"them":"gbr","iface":"wg-fed0"}],"errors":[],"published":["42de35081efa74875485af2640c7c1d4/tarsier/alpha-fob/contacts/v1"]}'`)},
+		"scripts/send.sh":   &fstest.MapFile{Data: []byte(`echo "$FED_SEND|$FED_SEND_NEW" >"$FED_STATE/sent"`)},
+	}
+	rn, err := runner.NewWithScripts(st, dir, "gbr2", []string{"PATH=/usr/bin:/bin"}, log, fake)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	go rn.WatchStatus(ctx, time.Hour)
+	for rn.Status().Checked.IsZero() {
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	h, _ := New(Config{SiteName: "x", Us: "gbr2"}, st, rn, "t", log)
+	body := do(h, "GET", "/", nil, nil).Body.String()
+	for _, want := range []string{"Found on our core", "saving starts one", `value="found-tarsier-42de3508"`, "alpha-fob/contacts/v1 · slot 42de3508"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("status page lacks %q\n%s", want, body)
+		}
+	}
+	if w := do(h, "POST", "/send", url.Values{"n": {"gbr"}, "topic": {"found-tarsier-42de3508"}}, nil); strings.Contains(w.Header().Get("Location"), "error=") {
+		t.Fatalf("send refused: %s", w.Header().Get("Location"))
+	}
+	wait(t, rn)
+	b, _ := os.ReadFile(filepath.Join(dir, "sent"))
+	if !strings.Contains(string(b), `found-tarsier-42de3508|[{"id":"found-tarsier-42de3508","name":"tarsier"`) || !strings.Contains(string(b), `"src":["42de35081efa74875485af2640c7c1d4/tarsier/alpha-fob/contacts/v1"]`) {
+		t.Fatalf("send.sh got %q", b)
+	}
+}
