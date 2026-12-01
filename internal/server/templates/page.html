@@ -79,10 +79,8 @@
         <legend class="visually-hidden">Topics sent to {{.Name}}</legend>
         {{range .Topics}}<label class="topic"><input type="checkbox" name="topic" value="{{.ID}}"{{if .On}} checked{{end}}><span>{{.Name}}{{with .Detail}}<small>{{.}}</small>{{end}}</span></label>
         {{end}}
-        {{if .Found}}<p class="send-found-head">Found on our core{{if .NoFile}} (there's no release file yet: saving starts one){{end}}</p>
-        <p class="hint">Publishing now, not sent to anyone yet. Ticking one sends exactly the keys listed; anything its app publishes later needs ticking again here.</p>
-        {{range .Found}}<label class="topic topic-found"><input type="checkbox" name="topic" value="{{.ID}}"><span>{{.Name}}{{with .Detail}}<small>{{.}}</small>{{end}}</span></label>
-        {{end}}{{else if .NoFile}}<p class="hint">Nothing to send yet: nothing in the release file, and our core has no publishers outside it.</p>{{end}}
+        {{range .Found}}<label class="topic"><input type="checkbox" name="topic" value="{{.ID}}"><span>{{.Name}}{{with .Detail}}<small>{{.}}</small>{{end}}</span></label>
+        {{end}}{{if and .NoFile (not .Found)}}<p class="hint">Nothing on our core to send.</p>{{end}}
       </fieldset>
       <div class="send-foot">
         {{if .Applying}}<span class="badge info">Applying…</span>

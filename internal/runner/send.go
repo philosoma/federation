@@ -164,10 +164,6 @@ func FoundTopics(plan ReleasePlan, published []string) []Topic {
 			}
 		}
 		out[i].Detail = strings.Join(rest, ", ")
-		if out[i].Detail != "" {
-			out[i].Detail += " · "
-		}
-		out[i].Detail += "slot " + out[i].Src[0][:8]
 	}
 	return out
 }

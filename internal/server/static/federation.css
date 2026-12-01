@@ -558,7 +558,3 @@ details.raw > summary { cursor: pointer; color: var(--fog-2); font-size: .9em; }
 /* Edit name, beside the partner's name on Setup */
 .peer-name .rename { font-size: 1rem; font-weight: normal; }
 .peer-name .rename input[type=text] { min-width: 16em; }
-
-/* What we send: topics found on the core, not in the release file yet */
-.send-found-head { margin: .8em 0 .2em; font-weight: 600; }
-.topic-found small { font-family: var(--mono, monospace); }

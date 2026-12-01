@@ -356,7 +356,7 @@ func TestWhatWeSendFound(t *testing.T) {
 	cancel()
 	h, _ := New(Config{SiteName: "x", Us: "gbr2"}, st, rn, "t", log)
 	body := do(h, "GET", "/", nil, nil).Body.String()
-	for _, want := range []string{"Found on our core", "saving starts one", `value="found-tarsier-42de3508"`, "alpha-fob/contacts/v1 · slot 42de3508"} {
+	for _, want := range []string{`value="found-tarsier-42de3508"`, "alpha-fob/contacts/v1</small>"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("status page lacks %q\n%s", want, body)
 		}

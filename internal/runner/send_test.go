@@ -30,7 +30,7 @@ func TestFoundTopics(t *testing.T) {
 	if !slices.Equal(got[0].Src, []string{"916c2360e395caf408e06e5f97aefc00/turret/sensor/x"}) {
 		t.Fatalf("turret src %v: only the uncovered key", got[0].Src)
 	}
-	if len(got[1].Src) != 2 || got[1].Detail != "alpha-fob/contacts/v1, alpha-fob/tracks/v1 · slot 42de3508" {
+	if len(got[1].Src) != 2 || got[1].Detail != "alpha-fob/contacts/v1, alpha-fob/tracks/v1" {
 		t.Fatalf("tarsier: %+v", got[1])
 	}
 }
