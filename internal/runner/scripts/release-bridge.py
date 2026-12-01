@@ -62,7 +62,7 @@ def relay(src, dsts):
                     elif line.startswith("data:") and event == "PUT":
                         s = json.loads(line[5:])
                         key = s["key"]
-                        if not key.startswith(src + "/"):
+                        if key != src and not key.startswith(src + "/"):  # src is a prefix, or (a found topic) the exact key
                             continue
                         body, enc = body_of(s)
                         for dst in dsts:
