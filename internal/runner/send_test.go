@@ -8,9 +8,9 @@ import (
 func TestFoundTopics(t *testing.T) {
 	plan := ReleasePlan{Topics: []Topic{{ID: "turret", Src: []string{"916c2360e395caf408e06e5f97aefc00/turret/cots"}}}}
 	pub := []string{
-		"916c2360e395caf408e06e5f97aefc00/turret/cots",        // in the release file
-		"916c2360e395caf408e06e5f97aefc00/turret/cots/v1",     // under its prefix
-		"916c2360e395caf408e06e5f97aefc00/turret/sensor/x",    // same app, not covered
+		"916c2360e395caf408e06e5f97aefc00/turret/cots",     // in the release file
+		"916c2360e395caf408e06e5f97aefc00/turret/cots/v1",  // under its prefix
+		"916c2360e395caf408e06e5f97aefc00/turret/sensor/x", // same app, not covered
 		"42de35081efa74875485af2640c7c1d4/tarsier/alpha-fob/contacts/v1",
 		"42de35081efa74875485af2640c7c1d4/tarsier/alpha-fob/tracks/v1",
 		"180a16da45bd22650b0aabdeb492ead5/tarsier/bravo-fob/contacts/v1",

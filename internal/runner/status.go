@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"sync"
@@ -23,6 +24,9 @@ type LinkStatus struct {
 	Address      string `json:"address"`       // our end of the link, with its prefix
 	EdgeRouter   string `json:"edge_router"`
 	Republisher  string `json:"republisher"`
+	// LastSeen: when the tunnel last completed a handshake, as this app saw
+	// it. WireGuard forgets it when the edge restarts; this doesn't.
+	LastSeen time.Time `json:"-"`
 }
 
 // StatusSnapshot is the latest measurement of every link.
@@ -69,8 +73,8 @@ func (r *Runner) measure(ctx context.Context) {
 	cmd.Env = append(append([]string{}, r.env...), "FED_STATE="+r.root, "FED_US="+r.us)
 	out, err := cmd.Output()
 	var raw struct {
-		Checked int64        `json:"checked"`
-		Links   []LinkStatus `json:"links"`
+		Checked   int64        `json:"checked"`
+		Links     []LinkStatus `json:"links"`
 		Errors    []string     `json:"errors"`
 		Published []string     `json:"published"`
 	}
@@ -82,6 +86,7 @@ func (r *Runner) measure(ctx context.Context) {
 	} else {
 		snap.Links, snap.Errors, snap.Published = raw.Links, raw.Errors, raw.Published
 	}
+	r.rememberHandshakes(snap.Links, snap.Checked)
 	r.status.mu.Lock()
 	// A failed check keeps the last links, so the page doesn't go blank.
 	if snap.Links == nil {
@@ -94,5 +99,35 @@ func (r *Runner) measure(ctx context.Context) {
 	r.status.mu.Unlock()
 	if err != nil {
 		r.log.Warn("link status", "error", err)
+	}
+}
+
+// rememberHandshakes keeps each link's last handshake time in
+// <root>/handshakes.json and fills LastSeen from it, so a link that is down
+// after the edge restarted shows when it was last up rather than "never".
+func (r *Runner) rememberHandshakes(links []LinkStatus, now time.Time) {
+	f := filepath.Join(r.root, "handshakes.json")
+	seen := map[string]time.Time{}
+	if b, err := os.ReadFile(f); err == nil {
+		_ = json.Unmarshal(b, &seen)
+	}
+	changed := false
+	for i := range links {
+		l := &links[i]
+		if l.HandshakeAge != nil {
+			t := now.Add(-time.Duration(*l.HandshakeAge) * time.Second).Truncate(time.Second)
+			if t.After(seen[l.Them]) {
+				seen[l.Them], changed = t, true
+			}
+		}
+		l.LastSeen = seen[l.Them]
+	}
+	if changed {
+		if b, err := json.Marshal(seen); err == nil {
+			tmp := f + ".tmp"
+			if os.WriteFile(tmp, b, 0o600) == nil {
+				_ = os.Rename(tmp, f)
+			}
+		}
 	}
 }

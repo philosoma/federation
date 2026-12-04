@@ -370,3 +370,40 @@ func TestWhatWeSendFound(t *testing.T) {
 		t.Fatalf("send.sh got %q", b)
 	}
 }
+
+// After the edge restarts WireGuard reports no handshake; the card shows how
+// long ago the link was last up, not "never".
+func TestHandshakeRemembered(t *testing.T) {
+	dir := t.TempDir()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	st, _ := store.Open(filepath.Join(dir, "federation.json"))
+	// First check: handshake 30s ago. Later checks: none (the edge restarted).
+	fake := fstest.MapFS{"scripts/status.sh": &fstest.MapFile{Data: []byte(`if [ -f "$FED_STATE/rebooted" ]; then
+echo '{"checked":1,"links":[{"them":"can","iface":"wg-fed0","handshake_age":null}],"errors":[]}'
+else
+echo '{"checked":1,"links":[{"them":"can","iface":"wg-fed0","handshake_age":30}],"errors":[]}'
+fi`)}}
+	rn, err := runner.NewWithScripts(st, dir, "gbr", []string{"PATH=/usr/bin:/bin"}, log, fake)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func() {
+		ctx, cancel := context.WithCancel(context.Background())
+		before := rn.Status().Checked
+		go rn.WatchStatus(ctx, time.Hour)
+		for rn.Status().Checked == before {
+			time.Sleep(10 * time.Millisecond)
+		}
+		cancel()
+	}
+	check()
+	// Pretend that handshake was five hours ago.
+	os.WriteFile(filepath.Join(dir, "handshakes.json"), []byte(`{"can":"`+time.Now().Add(-5*time.Hour-30*time.Second).Format(time.RFC3339)+`"}`), 0o600)
+	os.WriteFile(filepath.Join(dir, "rebooted"), nil, 0o600)
+	check()
+	h, _ := New(Config{SiteName: "x", Us: "gbr"}, st, rn, "t", log)
+	body := do(h, "GET", "/", nil, nil).Body.String()
+	if strings.Contains(body, "handshake never") || !strings.Contains(body, "handshake 5h 00m ago") || !strings.Contains(body, "No tunnel handshake for 5h 00m") {
+		t.Fatalf("card doesn't show the remembered handshake:\n%s", body)
+	}
+}

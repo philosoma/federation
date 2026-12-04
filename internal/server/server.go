@@ -253,6 +253,18 @@ func (s *server) progressOf(them, phaseID string) *progressView {
 	return &progressView{N: p.N, M: p.M, Pct: p.Pct(), Label: label, Elapsed: elapsed(time.Since(p.Started)), Left: p.Remaining()}
 }
 
+// sinceText: how long ago, at a scale a person reads: 43s, 12m 05s, 5h 20m, 3d 4h.
+func sinceText(d time.Duration) string {
+	d = d.Round(time.Second)
+	switch {
+	case d < time.Hour:
+		return elapsed(d)
+	case d < 48*time.Hour:
+		return fmt.Sprintf("%dh %02dm", int(d.Hours()), int(d.Minutes())%60)
+	}
+	return fmt.Sprintf("%dd %dh", int(d.Hours())/24, int(d.Hours())%24)
+}
+
 func elapsed(d time.Duration) string {
 	d = d.Round(time.Second)
 	if d < time.Minute {
@@ -477,11 +489,11 @@ type sendView struct {
 	Found    []topicBox // on the core, not in the release file yet
 	NoFile   bool       // the release file has no topics (or there isn't one)
 	Applying bool       // the change is being applied now
-	Failed   string // the last change failed: why
-	Done     string // the last change: when and by whom
-	Busy     bool   // something else is running: the boxes can't be saved
-	Summary  string // what goes now, for the closed box: "Sentry turret, Sat tracker"
-	Open     bool   // start open: applying, or the last change failed
+	Failed   string     // the last change failed: why
+	Done     string     // the last change: when and by whom
+	Busy     bool       // something else is running: the boxes can't be saved
+	Summary  string     // what goes now, for the closed box: "Sentry turret, Sat tracker"
+	Open     bool       // start open: applying, or the last change failed
 }
 
 type topicBox struct {
@@ -590,7 +602,7 @@ func (s *server) linkRow(l runner.LinkStatus, records map[string]store.Peering) 
 			if g1 != nil && g1.Outputs["endpoint"] != "" {
 				row.Dials += " at " + g1.Outputs["endpoint"]
 			}
-			if l.HandshakeAge == nil {
+			if l.HandshakeAge == nil && l.LastSeen.IsZero() {
 				row.Dials += "; not connected yet"
 			}
 		} else if l.PeerEndpoint != "" {
@@ -611,16 +623,21 @@ func (s *server) linkRow(l runner.LinkStatus, records map[string]store.Peering) 
 		row.Problems = append(row.Problems, why)
 	}
 	switch {
+	case l.HandshakeAge == nil && !l.LastSeen.IsZero():
+		// The edge restarted since, so WireGuard has no handshake to report.
+		age := time.Since(l.LastSeen)
+		row.Handshake = sinceText(age) + " ago"
+		raise(2, "No tunnel handshake for "+sinceText(age)+": the link is down.")
 	case l.HandshakeAge == nil:
 		row.Handshake = "never"
 		raise(2, "The tunnel has never completed a handshake.")
 	default:
 		age := time.Duration(*l.HandshakeAge) * time.Second
-		row.Handshake = elapsed(age) + " ago"
+		row.Handshake = sinceText(age) + " ago"
 		if age > 10*time.Minute {
-			raise(2, "No tunnel handshake for "+elapsed(age)+": the link is down.")
+			raise(2, "No tunnel handshake for "+sinceText(age)+": the link is down.")
 		} else if age > 5*time.Minute {
-			raise(1, "The last tunnel handshake is "+elapsed(age)+" old.")
+			raise(1, "The last tunnel handshake is "+sinceText(age)+" old.")
 		}
 	}
 	row.Traffic = fmt.Sprintf("%s in · %s out", bytesHuman(l.RX), bytesHuman(l.TX))
