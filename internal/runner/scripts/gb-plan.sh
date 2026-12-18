@@ -39,9 +39,6 @@ if [ -z "$(phases 10 11 12 13)" ] && [ -n "$admitted" ] && [ "$admitted" = "$FED
 fi
 rm -rf "$GBW/admission/review.md"
 rc=0; gb_run deploy "$THEM" --yes --approve-plan "$h" --review-in-pr || rc=$?
-if [ "$rc" -ne 0 ] && place_empty_org_fragment; then
-	rc=0; gb_run deploy "$THEM" --yes --approve-plan "$h" --review-in-pr || rc=$?
-fi
 # Phase 10 was unchanged, or already in place: goatbuilder didn't stop for a
 # review and went on with phases 11-13. Only all of them passing is a pass;
 # keep what it wrote, and say so.

@@ -1040,6 +1040,8 @@ func outputLabel(k string) string {
 		return "Directory"
 	case "directory_entry":
 		return "Their entry on the directory"
+	case "their_new_key":
+		return "Their new signing key (compare it with them on the call)"
 	case "their_new_package":
 		return "Their new package's digest (compare it with them on the call)"
 	case "what_changed":

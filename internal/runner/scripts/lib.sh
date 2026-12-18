@@ -171,7 +171,7 @@ GBW=$FED_STATE/gb/$THEM
 gb() {
 	mkdir -p "$GBW"
 	seed_carrier_keys
-	# goatbuilder 0.5.1 to 0.9.0 render a they-listen peering's federation.toml without
+	# goatbuilder 0.5.1 to 0.18.10 render a they-listen peering's federation.toml without
 	# `endpoint`, and its own phase 3 then refuses the file ("missing field
 	# endpoint"). Nobody dials us on such a link, so give phase 3 a copy with a
 	# placeholder. A we-listen peering's file has the real address.
@@ -297,23 +297,6 @@ gb_run() {
 gb_die() { explain_from "${GB_OUT:-}"; die "$@"; }
 
 # ---- hand fixes goatbuilder names, made only where they're safe -------------
-# Phase 10's admission reads our core router's org fragment
-# (/etc/<stack>/acl-org-fragment.json5). The goat-zenoh role renders it only in
-# per-vendor mode, so a per-slot core has none, and admission stops (GB-194).
-# An empty fragment (the role's four region headers, nothing in them) is what
-# the role itself starts a per-vendor core with. Only an absent file is written.
-# Returns 0 when it placed one, so the caller runs the phase again.
-place_empty_org_fragment() {
-	local p
-	p=$(echo "${GB_OUT:-}" | grep -oE "cannot read our core's org fragment /etc/[A-Za-z0-9._-]+/acl-org-fragment\.json5" | head -1 | awk '{print $NF}') || p=
-	[ -n "$p" ] || return 1
-	ssh_core "sudo -n test -e '$p'" && return 1
-	echo "Our core has no $p (its router runs per-slot, and the role writes the fragment only per-vendor): placing an empty one"
-	ssh_core "printf '##ACL-ORG-REGION %s\n' storages write-rules subjects policies | sudo -n install -D -m 0644 /dev/stdin '$p'" \
-		|| die "Couldn't place an empty org fragment at $p on the core."
-	echo "::note Placed an empty org fragment at $p on our core: its router runs per-slot, which never writes one, and admission reads it."
-	return 0
-}
 # Phase 8 refuses a leaf whose SANs no longer match the addresses the config
 # gives (the core's address changed after the first run, say), and says to
 # rotate. Before anything is deployed nothing uses the old leaves, so set them

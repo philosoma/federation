@@ -21,8 +21,14 @@ pointer=()
 # phase 5: with their keys unchanged goatbuilder would otherwise go on to 6.
 accept=()
 [ -s "$W/partner-package.digest" ] && accept=(--accept-partner-package "$(cat "$W/partner-package.digest")" --to 5)
+# A new package under a NEW signing key (goatbuilder 0.11.1 and later): phase 5
+# binds the new key only with both values read on the call. The last run showed
+# them; running Exchange again binds them.
+if [ -s "$W/rekey.digest" ] && [ -s "$W/rekey.key" ]; then
+	accept=(--partner-key "$(cat "$W/rekey.key")" --accept-partner-package "$(cat "$W/rekey.digest")" --to 5)
+fi
 rc=0; gb_run "$THEM" --yes --confirm "${pointer[@]}" "${accept[@]}" || rc=$?
-rm -f "$W/pointer.digest" "$W/partner-package.digest"
+rm -f "$W/pointer.digest" "$W/partner-package.digest" "$W/rekey.digest" "$W/rekey.key"
 if pd=$(echo "$GB_OUT" | grep -oE "then pass --place-pointer-package sha256:[0-9a-f]{64}" | head -1 | awk '{print $NF}') && [ -n "$pd" ]; then
 	echo "$pd" >"$W/pointer.digest"
 	show their_package "$(groups "${pd#sha256:}")"
@@ -36,6 +42,18 @@ if nd=$(echo "$GB_OUT" | grep -oE "then pass --accept-partner-package (sha256:)?
 	changed=$(echo "$GB_OUT" | sed -n 's/^ *changed: *//p' | head -1)
 	[ -n "$changed" ] && show what_changed "$changed"
 	waiting "${FED_NAME:-$THEM} published a new package. On the call, read this package digest with them. If it matches theirs, run Exchange again: it takes the new package, and Agree must then be run again."
+fi
+# They changed the key that signs their package. goatbuilder saved the package
+# and the key it is signed by, and places nothing until both are read on the call.
+if rd=$(echo "$GB_OUT" | grep -oE -- "--partner-key <their new key> --accept-partner-package (sha256:)?[0-9a-f]{64}" | head -1 | awk '{print $NF}') && [ -n "$rd" ]; then
+	rk=$(tr -d '[:space:]' <"$GBW/theirs.rekey.json.key" 2>/dev/null) || rk=
+	[ -n "$rk" ] || gb_die "${FED_NAME:-$THEM} signed a new package with a new key, but goatbuilder saved no key beside it. Open the log."
+	echo "$rd" >"$W/rekey.digest"; echo "$rk" >"$W/rekey.key"
+	show their_new_key "$(groups "$rk")"
+	show their_new_package "$(groups "${rd#sha256:}")"
+	changed=$(echo "$GB_OUT" | sed -n 's/^ *changed: *//p' | head -1)
+	[ -n "$changed" ] && show what_changed "$changed"
+	waiting "${FED_NAME:-$THEM} changed their signing key. On the call, read their new key and this package digest with them. If both match, run Exchange again: it binds the new key, and Agree must then be run again."
 fi
 # Phase 2 may have made this peering's carrier keys: keep them in the config.
 save_carrier_keys
@@ -76,8 +94,13 @@ if [ ${#accept[@]} -gt 0 ] && [ "$rc" -eq 0 ]; then
 	show their_key "$(groups "$their_key")" && show raw_their_key "$their_key"
 	show their_ca "$(groups "${their_ca#sha256:}")"
 	show raw_their_ca "$their_ca"
-	echo "::note Their new package is in place with the same key and CA as before. Run Agree again: the agreement changes with it."
-	summary "their new package taken; key and CA unchanged"
+	if [ "${accept[0]}" = --partner-key ]; then
+		echo "::note Their new signing key is bound and their new package is in place. Run Agree again: the agreement changes with it."
+		summary "their new signing key bound; new package taken"
+	else
+		echo "::note Their new package is in place with the same key and CA as before. Run Agree again: the agreement changes with it."
+		summary "their new package taken; key and CA unchanged"
+	fi
 	exit 0
 fi
 if echo "$GB_OUT" | grep -qE "no entry for|HTTP 404"; then waiting "Our package is published. ${FED_NAME:-$THEM}'s isn't on the directory yet: ask them to run their exchange, then run this again."; fi

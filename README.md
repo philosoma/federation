@@ -2,7 +2,7 @@
 
 > **Early and rough.** One goatnet (EFDI UK) built this to federate with partner
 > nations. It was rebuilt on 2026-11-12 around `goatbuilder federate`
-> (goatbuilder 0.5.1, now built from 0.9.0), and that path has not yet completed a peering between two
+> (goatbuilder 0.5.1, now built from 0.18.10), and that path has not yet completed a peering between two
 > standing environments. Read the scripts before you trust them. Issues and
 > fixes are welcome.
 
@@ -130,13 +130,13 @@ go test ./...
 ./build.sh
 ```
 
-The app is versioned after the goatbuilder it carries: goatbuilder 0.9.0 gives
-version `0.9.0-<commit>`, tagged `federation:0.9.0` and `federation:0.9.0-<commit>`.
+The app is versioned after the goatbuilder it carries: goatbuilder 0.18.10 gives
+version `0.18.10-<commit>`, tagged `federation:0.18.10` and `federation:0.18.10-<commit>`.
 Status shows the running version.
 
 The image builds goatbuilder from goatcore's release tag (the commit is pinned)
 with any patches in `third_party/goatcore/patches`: fixes found while federating
-that are not in a release yet (none with 0.9.0). Push it to your registry and pin its digest in
+that are not in a release yet (none with 0.18.10). Push it to your registry and pin its digest in
 `federation_image`. Copy `deploy/ansible/federation.yml` and
 `deploy/ansible/roles/federation` into your overlay's `ops/ansible`, then from
 an assembled tree:
@@ -218,9 +218,6 @@ The partner must do the same on their side.
 - Our core's `[<partner>_core]` address is the one the site inventory gives the
   core (its `<site>_hosts` entry), because goatbuilder matches our core router's
   group by it (GB-236). The edge still dials the core at `federation_core_host`.
-- A per-slot core router has no org fragment (the goat-zenoh role writes it only
-  per-vendor), but phase 10 reads it (GB-194). Review and Deploy place an empty
-  one (the four region headers) if, and only if, there is none.
 - Acceptance's REST rows are BLOCKED on every run: the app doesn't call the
   partner's REST endpoint (no `FED_THEIRS_REST`). Prove says so, and on a failed
   round trip shows the edge tunnel's last handshake and bytes in.
@@ -230,7 +227,7 @@ The partner must do the same on their side.
   already bound) until its digest is compared on the call. Exchange shows the
   digest; running Exchange again takes it, and Agree must then be run again.
 - goatbuilder 0.6.0 and later keep one directory package per partner, which needs saltlick v0.5.0 or later; on an older directory phase 5 stops for the package to be confirmed.
-- goatbuilder 0.5.1 to 0.9.0 render a they-listen peering's `federation.toml` without
+- goatbuilder 0.5.1 to 0.18.10 render a they-listen peering's `federation.toml` without
   `endpoint`, which its own phase 3 refuses. The app hands phase 3 a copy with a
   placeholder until that is fixed upstream.
 - goatbuilder won't deploy while it can't compare link subnets with every other

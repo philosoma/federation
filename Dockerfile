@@ -15,8 +15,8 @@ COPY internal ./internal
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$VERSION" -o /out/federation ./cmd/federation
 
 FROM rust:1-trixie AS goatbuilder
-ARG GOATCORE_TAG=goatbuilder/v0.9.0
-ARG GOATCORE_COMMIT=4f2cf1392a47c0c69e3529bad6d417195c21996e
+ARG GOATCORE_TAG=goatbuilder/v0.18.10
+ARG GOATCORE_COMMIT=ae444a34b827be32a15ebf2232aec16965a64fa5
 COPY third_party/goatcore/patches /patches
 RUN git clone -q --depth 1 --branch "$GOATCORE_TAG" https://github.com/USAREUR-AF/goatcore.git /gc \
     && cd /gc && [ "$(git rev-parse HEAD)" = "$GOATCORE_COMMIT" ] \
@@ -47,7 +47,7 @@ COPY --from=dockercli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=dockercli /usr/local/libexec/docker/cli-plugins/docker-compose /usr/libexec/docker/cli-plugins/docker-compose
 # goatbuilder federate does the federation. Built from goatcore's release tag
 # (the commit is pinned) with any patches in third_party/goatcore/patches:
-# fixes found federating that are not in a release yet (none with 0.9.0).
+# fixes found federating that are not in a release yet (none with 0.18.10).
 COPY --from=goatbuilder /out/goatbuilder /usr/local/bin/goatbuilder
 RUN goatbuilder --version
 COPY --from=app /out/federation /app/federation
